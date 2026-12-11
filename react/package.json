@@ -1,0 +1,32 @@
+{
+  "name": "@cleanbook/react",
+  "version": "0.1.0",
+  "description": "React and Next.js component for the CleanBook cleaning booking form.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "esbuild src/index.tsx --format=esm --jsx=automatic --target=es2020 --outfile=dist/index.js && tsc -p ."
+  },
+  "peerDependencies": {
+    "react": ">=17"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "esbuild": "^0.24.2",
+    "react": "^18.3.1",
+    "typescript": "^5.7.3"
+  }
+}

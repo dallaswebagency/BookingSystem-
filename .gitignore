@@ -5,3 +5,4 @@ node_modules/
 /vendor/
 widget/dist/*.map
 widget/node_modules/
+react/node_modules/

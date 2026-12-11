@@ -1,0 +1,15 @@
+{
+  "$schema": "https://schemas.wp.org/trunk/block.json",
+  "apiVersion": 3,
+  "name": "cleanbook/booking-form",
+  "title": "CleanBook booking form",
+  "category": "widgets",
+  "icon": "calendar-alt",
+  "description": "Instant-price booking form for cleaning companies.",
+  "keywords": ["booking", "cleaning", "quote", "calendar"],
+  "textdomain": "cleanbook",
+  "attributes": {
+    "company": { "type": "string", "default": "" }
+  },
+  "supports": { "html": false, "align": ["wide", "full"] }
+}
