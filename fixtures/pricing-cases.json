@@ -1,0 +1,70 @@
+[
+  {
+    "name": "Standard house, 2 bed 2 bath, every 2 weeks, fridge, pets",
+    "input": {
+      "postalCode": "T2P 1J9", "serviceId": "standard", "bedrooms": 2, "bathrooms": 2,
+      "sqftBandId": "1000-1500", "homeTypeId": "house", "frequencyId": "biweekly",
+      "extras": [{ "id": "fridge", "qty": 1 }], "modifiers": ["pets"]
+    },
+    "expect": {
+      "serviceCents": 22900, "extrasCents": 3500, "modifiersCents": 1500, "subtotalCents": 27900,
+      "discountCents": 4185, "minimumAdjustCents": 0, "taxCents": 1186, "totalCents": 24901,
+      "recurring": { "subtotalCents": 24400, "discountCents": 3660, "minimumAdjustCents": 0, "taxCents": 1037, "totalCents": 21777 },
+      "minutes": 255
+    }
+  },
+  {
+    "name": "Deep clean studio apartment, own supplies, one time",
+    "input": {
+      "postalCode": "T4C 0A1", "serviceId": "deep", "bedrooms": 0, "bathrooms": 1,
+      "sqftBandId": "lt1000", "homeTypeId": "apartment", "frequencyId": "once",
+      "extras": [], "modifiers": ["own_supplies"]
+    },
+    "expect": {
+      "serviceCents": 19400, "extrasCents": 0, "modifiersCents": -1000, "subtotalCents": 18400,
+      "discountCents": 0, "minimumAdjustCents": 0, "taxCents": 920, "totalCents": 19320,
+      "recurring": null, "minutes": 195
+    }
+  },
+  {
+    "name": "Small weekly clean hits the minimum charge",
+    "input": {
+      "postalCode": "T3A 2B2", "serviceId": "standard", "bedrooms": 0, "bathrooms": 1,
+      "sqftBandId": "lt1000", "homeTypeId": "apartment", "frequencyId": "weekly",
+      "extras": [], "modifiers": ["own_supplies"]
+    },
+    "expect": {
+      "serviceCents": 12400, "extrasCents": 0, "modifiersCents": -1000, "subtotalCents": 11400,
+      "discountCents": 2280, "minimumAdjustCents": 2880, "taxCents": 600, "totalCents": 12600,
+      "recurring": { "subtotalCents": 11400, "discountCents": 2280, "minimumAdjustCents": 2880, "taxCents": 600, "totalCents": 12600 },
+      "minutes": 120
+    }
+  },
+  {
+    "name": "Half bathroom and half-cent tax rounding",
+    "input": {
+      "postalCode": "t2x3y4", "serviceId": "standard", "bedrooms": 1, "bathrooms": 1.5,
+      "sqftBandId": "lt1000", "homeTypeId": "apartment", "frequencyId": "once",
+      "extras": [], "modifiers": []
+    },
+    "expect": {
+      "serviceCents": 15650, "extrasCents": 0, "modifiersCents": 0, "subtotalCents": 15650,
+      "discountCents": 0, "minimumAdjustCents": 0, "taxCents": 783, "totalCents": 16433,
+      "recurring": null, "minutes": 165
+    }
+  },
+  {
+    "name": "Repeat extras stay in the recurring price, one-off extras do not",
+    "input": {
+      "postalCode": "T2P 1J9", "serviceId": "standard", "bedrooms": 3, "bathrooms": 2.5,
+      "sqftBandId": "1500-2000", "homeTypeId": "townhouse", "frequencyId": "every4",
+      "extras": [{ "id": "laundry", "qty": 2 }, { "id": "oven", "qty": 1 }], "modifiers": []
+    },
+    "expect": {
+      "serviceCents": 27150, "extrasCents": 8500, "modifiersCents": 0, "subtotalCents": 35650,
+      "discountCents": 3565, "minimumAdjustCents": 0, "taxCents": 1604, "totalCents": 33689,
+      "recurring": { "subtotalCents": 32150, "discountCents": 3215, "minimumAdjustCents": 0, "taxCents": 1447, "totalCents": 30382 },
+      "minutes": 345
+    }
+  }
+]

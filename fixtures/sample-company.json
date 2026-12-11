@@ -1,0 +1,105 @@
+{
+  "id": "sparkle-calgary",
+  "company": {
+    "name": "Sparkle Home Cleaning",
+    "currency": "CAD",
+    "locale": "en-CA",
+    "timezone": "America/Edmonton",
+    "brandColor": "#0f766e",
+    "phone": "(403) 555-0142",
+    "email": "hello@example.com"
+  },
+  "serviceAreas": [
+    { "prefix": "T2", "label": "Calgary", "taxRateBps": 500, "taxLabel": "GST 5%" },
+    { "prefix": "T3", "label": "Calgary", "taxRateBps": 500, "taxLabel": "GST 5%" },
+    { "prefix": "T4A", "label": "Airdrie", "taxRateBps": 500, "taxLabel": "GST 5%" },
+    { "prefix": "T4B", "label": "Airdrie", "taxRateBps": 500, "taxLabel": "GST 5%" },
+    { "prefix": "T4C", "label": "Cochrane", "taxRateBps": 500, "taxLabel": "GST 5%" }
+  ],
+  "home": {
+    "bedrooms": { "min": 0, "max": 6, "zeroLabel": "Studio" },
+    "bathrooms": { "min": 1, "max": 5, "step": 0.5 },
+    "sqftBands": [
+      { "id": "lt1000", "label": "Under 1,000 sq ft", "add": 0 },
+      { "id": "1000-1500", "label": "1,000 to 1,500 sq ft", "add": 20 },
+      { "id": "1500-2000", "label": "1,500 to 2,000 sq ft", "add": 40 },
+      { "id": "2000-2500", "label": "2,000 to 2,500 sq ft", "add": 65 },
+      { "id": "2500-3000", "label": "2,500 to 3,000 sq ft", "add": 90 },
+      { "id": "3000plus", "label": "Over 3,000 sq ft", "add": 120 }
+    ],
+    "homeTypes": [
+      { "id": "apartment", "label": "Apartment or condo", "add": 0 },
+      { "id": "townhouse", "label": "Townhouse or duplex", "add": 10 },
+      { "id": "house", "label": "House", "add": 20 }
+    ]
+  },
+  "services": [
+    {
+      "id": "standard",
+      "name": "Standard clean",
+      "description": "Kitchen, bathrooms, dusting, floors. Best for homes cleaned regularly.",
+      "base": 99, "perBedroom": 20, "perBathroom": 25, "minimum": 120,
+      "minutes": { "base": 90, "perBedroom": 30, "perBathroom": 30 },
+      "frequencies": ["once", "weekly", "biweekly", "every4"]
+    },
+    {
+      "id": "deep",
+      "name": "Deep clean",
+      "description": "Everything in a standard clean plus baseboards, doors, light fixtures and build-up.",
+      "base": 159, "perBedroom": 30, "perBathroom": 35, "minimum": 180,
+      "minutes": { "base": 150, "perBedroom": 45, "perBathroom": 45 },
+      "frequencies": ["once"]
+    },
+    {
+      "id": "move",
+      "name": "Move in or move out",
+      "description": "Empty-home clean, inside cupboards and appliances included.",
+      "base": 199, "perBedroom": 35, "perBathroom": 40, "minimum": 229,
+      "minutes": { "base": 180, "perBedroom": 45, "perBathroom": 45 },
+      "frequencies": ["once"]
+    }
+  ],
+  "frequencies": [
+    { "id": "once", "label": "One time", "discountBps": 0 },
+    { "id": "weekly", "label": "Weekly", "discountBps": 2000 },
+    { "id": "biweekly", "label": "Every 2 weeks", "discountBps": 1500, "popular": true },
+    { "id": "every4", "label": "Every 4 weeks", "discountBps": 1000 }
+  ],
+  "extras": [
+    { "id": "fridge", "label": "Inside fridge", "icon": "fridge", "price": 35, "minutes": 30 },
+    { "id": "oven", "label": "Inside oven", "icon": "oven", "price": 35, "minutes": 30 },
+    { "id": "cabinets", "label": "Inside cabinets", "icon": "cabinets", "price": 45, "minutes": 45 },
+    { "id": "windows", "label": "Interior windows", "icon": "windows", "price": 40, "minutes": 45 },
+    { "id": "baseboards", "label": "Baseboards", "icon": "baseboards", "price": 30, "minutes": 30 },
+    { "id": "blinds", "label": "Wipe blinds", "icon": "blinds", "price": 30, "minutes": 30 },
+    { "id": "laundry", "label": "Laundry, wash and fold", "icon": "laundry", "price": 25, "minutes": 30, "repeat": true, "maxQty": 3, "unit": "load" },
+    { "id": "dishes", "label": "Hand-wash dishes", "icon": "dishes", "price": 20, "minutes": 20, "repeat": true },
+    { "id": "walls", "label": "Wall spot cleaning", "icon": "walls", "price": 30, "minutes": 30 }
+  ],
+  "modifiers": [
+    { "id": "own_supplies", "label": "I'll provide supplies and equipment", "hint": "Save $10 per visit", "amount": -10 },
+    { "id": "pets", "label": "Pets at home", "hint": "Extra time for pet hair", "amount": 15, "minutes": 15 }
+  ],
+  "schedule": {
+    "windows": [
+      { "id": "w08", "start": "08:00", "end": "10:00" },
+      { "id": "w10", "start": "10:00", "end": "12:00" },
+      { "id": "w12", "start": "12:00", "end": "14:00" },
+      { "id": "w14", "start": "14:00", "end": "16:00" }
+    ],
+    "workingDays": [1, 2, 3, 4, 5, 6],
+    "crews": 3,
+    "leadHours": 24,
+    "maxDaysAhead": 60,
+    "blockedDates": ["2026-12-25", "2026-12-26", "2027-01-01"]
+  },
+  "payment": {
+    "mode": "after_job",
+    "note": "Your card is saved securely and charged only after the clean."
+  },
+  "policies": {
+    "included": ["All rooms you listed", "Kitchen and bathrooms", "Dusting and floors", "Products and equipment, unless you supply your own"],
+    "notIncluded": ["Outdoor areas", "Biohazards", "Heavy lifting or junk removal", "Work above ladder height"],
+    "cancellation": "Free changes up to 48 hours before your clean. A $50 fee applies after that."
+  }
+}
