@@ -4,3 +4,4 @@ node_modules/
 .env
 /vendor/
 widget/dist/*.map
+widget/node_modules/

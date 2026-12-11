@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test host page</title>
+<style>
+  /* A deliberately hostile theme: the widget must not be affected by any of this. */
+  body { margin: 0; font-family: Georgia, serif; background: #f6f3ee; color: #333; }
+  * { box-sizing: content-box; }
+  button { background: hotpink !important; border-radius: 0 !important; }
+  h2 { font-size: 60px; color: red; }
+  input { border: 4px dotted orange; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 32px 16px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Book a clean</h1>
+  <div data-cleanbook-demo></div>
+</div>
+<script src="../widget/dist/widget-demo.js"></script>
+</body>
+</html>

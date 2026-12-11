@@ -1,0 +1,605 @@
+import type { BookingAdapter, BookingResult, Customer, PaymentStep } from './api.ts';
+import { ApiError } from './api.ts';
+import type { CompanyConfig, Quote, Selection } from './engine/types.ts';
+import { QuoteError } from './engine/types.ts';
+import { findArea, formatMinutes, normalizePostal, quote } from './engine/pricing.ts';
+import type { DaySlots, LocalNow } from './engine/availability.ts';
+import { css } from './styles.ts';
+import { icon, icons } from './icons.ts';
+
+const STEPS = ['Your home', 'Extras and frequency', 'Date and time', 'Your details', 'Review and book'];
+const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+const pad = (n: number) => String(n).padStart(2, '0');
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+interface State {
+  step: number;
+  sel: Selection;
+  postal: { value: string; status: 'idle' | 'ok' | 'bad' | 'invalid'; area?: string };
+  month: string; avail: { month: string; now: LocalNow; days: DaySlots[] } | null; availLoading: boolean; availError?: string;
+  date?: string; windowId?: string;
+  customer: Omit<Customer, 'postalCode'>; marketing: boolean; terms: boolean; website: string;
+  errors: Record<string, string>; notice?: string;
+  submitting: boolean; result?: BookingResult; payment?: PaymentStep; sumOpen: boolean;
+  lastRecurringFreq: string;
+}
+
+export interface WidgetOptions { adapter: BookingAdapter; host: HTMLElement }
+
+export class BookingWidget {
+  private root: ShadowRoot;
+  private host: HTMLElement;
+  private adapter: BookingAdapter;
+  private config!: CompanyConfig;
+  private s!: State;
+  private stripeEl: any;
+  private stripe: any;
+  private idemKey = (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`);
+
+  constructor(opts: WidgetOptions) {
+    this.host = opts.host;
+    this.adapter = opts.adapter;
+    this.root = this.host.shadowRoot ?? this.host.attachShadow({ mode: 'open' });
+    this.root.innerHTML = `<style>${css}</style><div class="cb"><p class="loading" style="padding:28px">Loading booking form...</p></div>`;
+    this.root.addEventListener('click', (e) => this.onClick(e));
+    this.root.addEventListener('input', (e) => this.onInput(e));
+    this.root.addEventListener('change', (e) => this.onChange(e));
+    this.root.addEventListener('keydown', (e) => this.onKey(e as KeyboardEvent));
+  }
+
+  async start() {
+    try {
+      this.config = await this.adapter.getConfig();
+    } catch (e) {
+      this.shell(`<div class="main"><p class="notice">The booking form could not load. ${esc((e as Error).message)}</p></div>`);
+      return;
+    }
+    const c = this.config;
+    const popular = c.frequencies.find((f) => f.popular)?.id ?? c.frequencies[0].id;
+    const svc = c.services[0];
+    const now = new Date();
+    this.s = {
+      step: 0,
+      sel: {
+        postalCode: '', serviceId: svc.id, bedrooms: Math.min(2, c.home.bedrooms.max), bathrooms: c.home.bathrooms.min,
+        sqftBandId: c.home.sqftBands[0].id, homeTypeId: c.home.homeTypes[0].id,
+        frequencyId: svc.frequencies.includes(popular) ? popular : svc.frequencies[0], extras: [], modifiers: [],
+      },
+      postal: { value: '', status: 'idle' },
+      month: `${now.getFullYear()}-${pad(now.getMonth() + 1)}`, avail: null, availLoading: false,
+      customer: { firstName: '', lastName: '', email: '', phone: '', address: '', unit: '', city: '', access: 'home', notes: '' },
+      marketing: false, terms: false, website: '', errors: {}, submitting: false, sumOpen: false, lastRecurringFreq: popular,
+    };
+    this.restoreDraft();
+    this.render();
+    this.emit('view', { company: c.id });
+  }
+
+  // ---------- pricing ----------
+  private currentQuote(): { q: Quote | null; preview: boolean } {
+    const c = this.config;
+    try {
+      if (this.s.postal.status === 'ok') return { q: quote(c, { ...this.s.sel, postalCode: this.s.postal.value }), preview: false };
+      // Before a postal code is known, price the home without tax so the total is never blank.
+      const preview = { ...c, serviceAreas: [{ prefix: '', label: '', taxRateBps: 0 }] };
+      return { q: quote(preview, { ...this.s.sel, postalCode: 'A1A1A1' }), preview: true };
+    } catch {
+      return { q: null, preview: true };
+    }
+  }
+  private money(cents: number, whole = false) {
+    const c = this.config.company;
+    const opts: Intl.NumberFormatOptions = { style: 'currency', currency: c.currency };
+    if (whole && cents % 100 === 0) opts.minimumFractionDigits = opts.maximumFractionDigits = 0;
+    return new Intl.NumberFormat(c.locale, opts).format(cents / 100);
+  }
+
+  // ---------- rendering ----------
+  private shell(inner: string) {
+    const brand = this.config?.company.brandColor ?? '#0f766e';
+    const container = this.root.querySelector('.cb') as HTMLElement;
+    const focus = this.root.activeElement as HTMLInputElement | null;
+    const fid = focus?.id;
+    const caret = focus && 'selectionStart' in focus ? focus.selectionStart : null;
+    container.style.setProperty('--brand', brand);
+    container.style.setProperty('--brand-ink', inkFor(brand));
+    container.innerHTML = inner;
+    if (fid) {
+      const el = this.root.getElementById(fid) as HTMLInputElement | null;
+      if (el) { el.focus({ preventScroll: true }); if (caret != null && 'setSelectionRange' in el) try { el.setSelectionRange(caret, caret); } catch { /* not a text input */ } }
+    }
+  }
+
+  private render() {
+    const s = this.s;
+    if (s.result && s.result.status === 'confirmed') return this.shell(this.vDone());
+    const demo = this.adapter.demo ? '<div class="demo">Demo mode: nothing is saved and no card is charged.</div>' : '';
+    const prog = `<div class="prog" aria-hidden="true">${STEPS.map((_, i) => `<span class="${i <= s.step ? 'on' : ''}"></span>`).join('')}</div>
+      <div class="stepname">Step ${s.step + 1} of ${STEPS.length}: ${STEPS[s.step]}</div>`;
+    const views = [() => this.vHome(), () => this.vExtras(), () => this.vWhen(), () => this.vDetails(), () => this.vReview()];
+    const { q, preview } = this.currentQuote();
+    const canNext = this.canContinue();
+    const nextLabel = s.step === 4 ? (s.submitting ? 'Booking...' : 'Book my clean') : 'Continue';
+    const nav = `<div class="nav">
+        ${s.step > 0 ? '<button class="btn ghost" data-act="back">Back</button>' : '<span></span>'}
+        ${s.step < 4 ? `<button class="btn next" data-act="next" ${canNext ? '' : 'disabled'}>Continue</button>`
+          : `<button class="btn next" data-act="book" ${this.canBook() && !s.submitting ? '' : 'disabled'}>${nextLabel}</button>`}
+      </div>`;
+    const bar = `<div class="bar">
+        <div class="t" aria-live="polite"><small>${preview ? 'From, before tax' : 'Total'} <button class="link" data-act="toggle-sum">${s.sumOpen ? 'Hide' : 'Details'}</button></small>
+        <strong>${q ? this.money(q.totalCents) : '...'}</strong></div>
+        <button class="btn" data-act="${s.step === 4 ? 'book' : 'next'}" ${(s.step === 4 ? this.canBook() : canNext) && !s.submitting ? '' : 'disabled'}>${nextLabel}</button>
+      </div>`;
+    this.shell(`${demo}${prog}<div class="body"><div class="main">${s.notice ? `<p class="notice">${esc(s.notice)}</p>` : ''}${views[s.step]()}${nav}</div>
+      ${this.vSummary(q, preview)}</div>${bar}`);
+    this.mountStripe();
+  }
+
+  private vSummary(q: Quote | null, preview: boolean) {
+    const s = this.s;
+    const svc = this.config.services.find((x) => x.id === s.sel.serviceId)!;
+    const freq = this.config.frequencies.find((f) => f.id === s.sel.frequencyId)!;
+    const win = this.config.schedule.windows.find((w) => w.id === s.windowId);
+    const meta = [
+      s.postal.status === 'ok' ? `<div>${icons.pin}${esc(s.postal.area)} ${esc(normalizePostal(s.postal.value).replace(/^(.{3})(.{3})$/, '$1 $2'))}</div>` : '',
+      s.date && win ? `<div>${icons.clock}${esc(fmtDate(s.date))}, arrive ${esc(fmtRange(win.start, win.end))}</div>` : '',
+      q ? `<div>${icons.sparkle.replace('width="28" height="28"', 'width="18" height="18"')}About ${formatMinutes(q.minutes)} of cleaning</div>` : '',
+    ].join('');
+    const lines = q ? q.lines.filter((l) => !(preview && l.kind === 'tax'))
+      .map((l) => `<div class="ln ${l.kind === 'discount' ? 'disc' : ''}"><span>${esc(l.label)}</span><span>${this.money(l.cents)}</span></div>`).join('') : '';
+    const rec = q?.recurring ? `<div class="rec">Then <b>${this.money(q.recurring.totalCents)}</b> ${esc(freq.label.toLowerCase())}${preview ? ', before tax' : ''}</div>` : '';
+    return `<aside class="sum ${s.sumOpen ? 'open' : ''}" aria-label="Price summary">
+      <h4>${esc(svc.name)}${freq.id !== 'once' ? `, ${esc(freq.label.toLowerCase())}` : ''}</h4>
+      <div class="meta">${meta}</div>${lines}
+      <div class="tot"><b>${preview ? 'From, before tax' : 'First visit'}</b><strong>${q ? this.money(q.totalCents) : '...'}</strong></div>${rec}
+      ${preview ? '<div class="rec">Enter your postal code to see the exact price with tax.</div>' : ''}
+    </aside>`;
+  }
+
+  private vHome() {
+    const s = this.s, c = this.config, h = c.home;
+    const p = s.postal;
+    const status = p.status === 'ok' ? `<p class="ok-t">${icons.check} Great, we clean in ${esc(p.area)}.</p>`
+      : p.status === 'bad' ? `<p class="err-t">Sorry, we don't clean in that area yet.${c.company.phone ? ` Call us at ${esc(c.company.phone)} and we'll see what we can do.` : ''}</p>`
+      : p.status === 'invalid' ? '<p class="err-t">Please enter a full postal or zip code, like T2P 1J9.</p>' : '';
+    const services = c.services.map((x) => {
+      const from = quote({ ...c, serviceAreas: [{ prefix: '', label: '', taxRateBps: 0 }] }, { ...s.sel, serviceId: x.id, postalCode: 'A1A1A1', bedrooms: h.bedrooms.min, bathrooms: h.bathrooms.min, sqftBandId: h.sqftBands[0].id, homeTypeId: h.homeTypes[0].id, frequencyId: 'once', extras: [], modifiers: [] });
+      return `<button class="card" data-act="svc" data-id="${esc(x.id)}" aria-pressed="${s.sel.serviceId === x.id}">
+        <b>${esc(x.name)}</b><small>${esc(x.description ?? '')}</small><span class="price">from ${this.money(from.totalCents, true)}</span></button>`;
+    }).join('');
+    const beds = s.sel.bedrooms === 0 && h.bedrooms.zeroLabel ? h.bedrooms.zeroLabel : String(s.sel.bedrooms);
+    return `<h2>Get an instant price</h2>
+      <label class="f" for="cb-postal">Postal or zip code</label>
+      <div class="postal"><input class="inp ${p.status === 'bad' || p.status === 'invalid' ? 'err' : ''}" id="cb-postal" data-field="postal" autocomplete="postal-code" inputmode="text" placeholder="T2P 1J9" value="${esc(p.value)}" maxlength="10">
+      <button class="btn ghost" data-act="postal-check">Check</button></div>${status}
+      <h3>What kind of clean?</h3><div class="cards three">${services}</div>
+      <h3>About your home</h3>
+      <div class="seg" role="group" aria-label="Home type">${h.homeTypes.map((t) => `<button class="card" data-act="home" data-id="${esc(t.id)}" aria-pressed="${s.sel.homeTypeId === t.id}"><b>${esc(t.label)}</b></button>`).join('')}</div>
+      <div class="row two" style="margin-top:14px">
+        <div class="counter"><div class="lab">Bedrooms<small>Count offices and dens too</small></div><div class="ctl">
+          <button class="round" data-act="bed" data-d="-1" aria-label="Fewer bedrooms" ${s.sel.bedrooms <= h.bedrooms.min ? 'disabled' : ''}>&minus;</button>
+          <output aria-live="polite">${esc(beds)}</output>
+          <button class="round" data-act="bed" data-d="1" aria-label="More bedrooms" ${s.sel.bedrooms >= h.bedrooms.max ? 'disabled' : ''}>+</button></div></div>
+        <div class="counter"><div class="lab">Bathrooms<small>A half bath has no shower</small></div><div class="ctl">
+          <button class="round" data-act="bath" data-d="-1" aria-label="Fewer bathrooms" ${s.sel.bathrooms <= h.bathrooms.min ? 'disabled' : ''}>&minus;</button>
+          <output aria-live="polite">${s.sel.bathrooms}</output>
+          <button class="round" data-act="bath" data-d="1" aria-label="More bathrooms" ${s.sel.bathrooms >= h.bathrooms.max ? 'disabled' : ''}>+</button></div></div>
+      </div>
+      <div style="margin-top:14px;max-width:420px"><label class="f" for="cb-sqft">Size of your home</label>
+        <select class="inp" id="cb-sqft" data-field="sqft">${h.sqftBands.map((b) => `<option value="${esc(b.id)}" ${b.id === s.sel.sqftBandId ? 'selected' : ''}>${esc(b.label)}</option>`).join('')}</select></div>`;
+  }
+
+  private vExtras() {
+    const s = this.s, c = this.config;
+    const svc = c.services.find((x) => x.id === s.sel.serviceId)!;
+    const oneTimeOnly = svc.frequencies.length === 1;
+    const freqs = c.frequencies.map((f) => {
+      const allowed = svc.frequencies.includes(f.id);
+      return `<button class="card" data-act="freq" data-id="${esc(f.id)}" aria-pressed="${s.sel.frequencyId === f.id}" ${allowed ? '' : 'disabled'}>
+        ${f.popular && allowed ? '<span class="pop">Most popular</span>' : ''}<b>${esc(f.label)}</b>
+        ${f.discountBps ? `<span class="badge">Save ${f.discountBps / 100}%</span>` : '<small>No commitment</small>'}</button>`;
+    }).join('');
+    const tiles = c.extras.map((x) => {
+      const pick = s.sel.extras.find((e) => e.id === x.id);
+      const max = x.maxQty ?? 1;
+      const qty = pick && max > 1 ? `<span class="qty"><button data-act="xq" data-id="${esc(x.id)}" data-d="-1" aria-label="Fewer">&minus;</button><b>${pick.qty} ${esc(x.unit ?? '')}${pick.qty > 1 && x.unit ? 's' : ''}</b><button data-act="xq" data-id="${esc(x.id)}" data-d="1" aria-label="More" ${pick.qty >= max ? 'disabled' : ''}>+</button></span>` : '';
+      return `<div class="tile" aria-pressed="${!!pick}"><button data-act="extra" data-id="${esc(x.id)}" aria-pressed="${!!pick}" style="all:unset;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;width:100%">
+        <span class="tick">${icons.check}</span><span class="ic">${icon(x.icon)}</span><span>${esc(x.label)}</span>
+        <em>+${this.money(Math.round(x.price * 100), true)}${x.unit ? ` per ${esc(x.unit)}` : ''}</em></button>${qty}</div>`;
+    }).join('');
+    const mods = c.modifiers.map((m) => `<label class="check"><input type="checkbox" data-field="mod" data-id="${esc(m.id)}" ${s.sel.modifiers.includes(m.id) ? 'checked' : ''}>
+      <span><b>${esc(m.label)}</b>${m.hint ? `<small>${esc(m.hint)}</small>` : ''}</span><span class="amt">${m.amount < 0 ? '&minus;' : '+'}${this.money(Math.abs(Math.round(m.amount * 100)), true)}</span></label>`).join('');
+    return `<h2>How often, and any extras?</h2>
+      <h3 style="margin-top:0">How often</h3>
+      ${oneTimeOnly ? `<p class="hint">${esc(svc.name)} is a one-time service. Switch to a standard clean for recurring visits.</p>` : '<p class="hint">Recurring visits get the discount on every clean. Skip or cancel any time.</p>'}
+      <div class="cards two" style="padding-top:6px">${freqs}</div>
+      <h3>Extras</h3><p class="hint">Extras are added to your first visit. Laundry and dishes repeat on every visit.</p>
+      <div class="tiles">${tiles}</div>
+      <h3>Anything else we should know?</h3>${mods}`;
+  }
+
+  private vWhen() {
+    const s = this.s;
+    if (!s.avail || s.avail.month !== s.month) {
+      if (!s.availLoading) this.loadMonth(s.month);
+      return `<h2>Pick a day and arrival time</h2><p class="loading">Loading open times...</p>${s.availError ? `<p class="notice">${esc(s.availError)}</p>` : ''}`;
+    }
+    const { days, now } = s.avail;
+    const [y, m] = s.month.split('-').map(Number);
+    const first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
+    const nowMonth = now.date.slice(0, 7);
+    const monthName = new Intl.DateTimeFormat(this.config.company.locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, 1)));
+    const maxMonth = addDays(now.date, this.config.schedule.maxDaysAhead).slice(0, 7);
+    const cells = Array.from({ length: first }, () => '<span></span>').join('') + days.map((d) => {
+      const n = Number(d.date.slice(8));
+      return `<button class="day ${d.available ? 'av' : ''} ${d.date === now.date ? 'today' : ''}" data-act="day" data-id="${d.date}" ${d.available ? '' : 'disabled'} aria-pressed="${s.date === d.date}" aria-label="${esc(fmtDate(d.date))}${d.available ? '' : ', unavailable'}">${n}</button>`;
+    }).join('');
+    const day = days.find((d) => d.date === s.date);
+    const wins = day ? `<h3>Arrival time on ${esc(fmtDate(day.date))}</h3><p class="hint">Your cleaner arrives within this window.</p><div class="wins">${day.windows.map((w) => `
+      <button class="card win" data-act="win" data-id="${esc(w.id)}" aria-pressed="${s.windowId === w.id}" ${w.available ? '' : 'disabled'}>
+      <b>${esc(fmtRange(w.start, w.end))}</b><small class="${w.available && w.spotsLeft === 1 ? 'last' : ''}">${w.available ? (w.spotsLeft === 1 ? 'Last spot' : 'Available') : (w.spotsLeft ? 'Too soon to book' : 'Fully booked')}</small></button>`).join('')}</div>`
+      : '<p class="hint" style="margin-top:14px">Tap a highlighted day to see arrival times.</p>';
+    return `<h2>Pick a day and arrival time</h2>
+      <div class="cal"><div class="cal-h"><button data-act="month" data-d="-1" aria-label="Previous month" ${s.month <= nowMonth ? 'disabled' : ''}>${icons.chevL}</button>
+      <b>${esc(monthName)}</b><button data-act="month" data-d="1" aria-label="Next month" ${s.month >= maxMonth ? 'disabled' : ''}>${icons.chevR}</button></div>
+      <div class="grid7">${['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d) => `<span class="dow">${d}</span>`).join('')}${cells}</div></div>${wins}`;
+  }
+
+  private vDetails() {
+    const s = this.s, cu = s.customer, e = s.errors;
+    const f = (id: keyof State['customer'], label: string, attrs = '', full = false) => `<div ${full ? 'style="grid-column:1/-1"' : ''}>
+      <label class="f" for="cb-${id}">${label}</label>
+      <input class="inp ${e[id] ? 'err' : ''}" id="cb-${id}" data-field="cu" data-id="${id}" value="${esc(cu[id])}" ${attrs}>
+      ${e[id] ? `<p class="err-t">${esc(e[id])}</p>` : ''}</div>`;
+    return `<h2>Where should we come?</h2>
+      <div class="row two">
+        ${f('firstName', 'First name', 'autocomplete="given-name"')}${f('lastName', 'Last name', 'autocomplete="family-name"')}
+        ${f('email', 'Email', 'type="email" autocomplete="email" inputmode="email"')}${f('phone', 'Mobile phone', 'type="tel" autocomplete="tel" inputmode="tel"')}
+        ${f('address', 'Street address', 'autocomplete="address-line1"', true)}
+        ${f('unit', 'Unit or suite (optional)', 'autocomplete="address-line2"')}${f('city', 'City', 'autocomplete="address-level2"')}
+      </div>
+      <p class="hint" style="margin-top:10px">Postal code ${esc(normalizePostal(s.postal.value).replace(/^(.{3})(.{3})$/, '$1 $2'))}. <button class="link" data-act="goto" data-id="0">Change</button></p>
+      <h3>How do we get in?</h3>
+      <select class="inp" id="cb-access" data-field="cu" data-id="access" style="max-width:420px">
+        ${[['home', "Someone will be home"], ['key', 'I will leave a key'], ['code', 'Door or lockbox code'], ['concierge', 'Concierge or building manager']].map(([v, l]) => `<option value="${v}" ${cu.access === v ? 'selected' : ''}>${l}</option>`).join('')}
+      </select>
+      <div style="margin-top:12px"><label class="f" for="cb-notes">Notes for your cleaner (optional)</label>
+      <textarea class="inp" id="cb-notes" data-field="cu" data-id="notes" placeholder="Parking, pets, rooms to skip, where the key is">${esc(cu.notes)}</textarea></div>
+      <div class="hp" aria-hidden="true"><label>Website<input tabindex="-1" autocomplete="off" data-field="hp" value="${esc(s.website)}"></label></div>`;
+  }
+
+  private vReview() {
+    const s = this.s, c = this.config, cu = s.customer;
+    const svc = c.services.find((x) => x.id === s.sel.serviceId)!;
+    const freq = c.frequencies.find((f) => f.id === s.sel.frequencyId)!;
+    const band = c.home.sqftBands.find((b) => b.id === s.sel.sqftBandId)!;
+    const type = c.home.homeTypes.find((t) => t.id === s.sel.homeTypeId)!;
+    const win = c.schedule.windows.find((w) => w.id === s.windowId)!;
+    const extras = s.sel.extras.map((e) => { const x = c.extras.find((d) => d.id === e.id)!; return e.qty > 1 ? `${x.label} x ${e.qty}` : x.label; });
+    const row = (k: string, v: string, step: number) => `<div><dt>${k}</dt><dd>${v}</dd><button class="link" data-act="goto" data-id="${step}" aria-label="Edit ${k}">Edit</button></div>`;
+    const pay = this.adapter.demo ? `${icons.lock}<span><b>Demo mode.</b> The live form shows a secure Stripe card field here. ${esc(c.payment.note ?? '')}</span>`
+      : s.payment ? `${icons.lock}<div style="flex:1"><b>Add your card</b><div id="cb-stripe" style="margin-top:10px"></div></div>`
+      : `${icons.lock}<span>${esc(c.payment.note ?? 'You can pay after your clean.')}</span>`;
+    return `<h2>Check and book</h2>
+      <dl class="rev">
+        ${row('Service', `${esc(svc.name)}, ${esc(freq.label.toLowerCase())}`, 1)}
+        ${row('Home', `${esc(type.label)}, ${s.sel.bedrooms === 0 ? esc(c.home.bedrooms.zeroLabel ?? '0 bed') : `${s.sel.bedrooms} bed`}, ${s.sel.bathrooms} bath, ${esc(band.label)}`, 0)}
+        ${row('Extras', extras.length ? esc(extras.join(', ')) : 'None', 1)}
+        ${row('When', `${esc(fmtDate(s.date!))}, arrive ${esc(fmtRange(win.start, win.end))}`, 2)}
+        ${row('Where', `${esc(cu.address)}${cu.unit ? `, ${esc(cu.unit)}` : ''}, ${esc(cu.city)}`, 3)}
+        ${row('Contact', `${esc(cu.firstName)} ${esc(cu.lastName)}, ${esc(cu.email)}, ${esc(cu.phone)}`, 3)}
+      </dl>
+      <div class="pay">${pay}</div>
+      <label class="check"><input type="checkbox" data-field="terms" ${s.terms ? 'checked' : ''}>
+        <span><b>I agree to the booking terms</b><small>${esc(c.policies?.cancellation ?? '')}</small></span></label>
+      <label class="check"><input type="checkbox" data-field="marketing" ${s.marketing ? 'checked' : ''}>
+        <span><b>Send me offers and cleaning tips</b><small>Optional. Unsubscribe any time.</small></span></label>
+      ${c.policies?.notIncluded?.length ? `<p class="hint" style="margin-top:12px">Not included: ${esc(c.policies.notIncluded.join(', ').toLowerCase())}.</p>` : ''}`;
+  }
+
+  private vDone() {
+    const s = this.s, r = s.result!, q = r.quote, c = this.config;
+    const win = c.schedule.windows.find((w) => w.id === s.windowId);
+    return `<div class="done">${icons.done}<h2>You're booked</h2>
+      <p>${esc(fmtDate(s.date!))}, arriving ${win ? esc(fmtRange(win.start, win.end)) : ''}. We sent the details to ${esc(s.customer.email)}.</p>
+      <div class="refbox">Booking ${esc(r.reference)}</div>
+      <p>First visit total <b style="color:var(--ink)">${this.money(q.totalCents)}</b>${q.recurring ? `, then ${this.money(q.recurring.totalCents)} per visit` : ''}.</p>
+      <ol><li>You'll get a reminder 2 days before your clean.</li><li>Your cleaner arrives within the window and texts when on the way.</li>
+      <li>${esc(c.payment.mode === 'after_job' ? 'Your card is charged after the clean.' : 'Your receipt arrives by email.')}</li></ol>
+      ${this.adapter.demo ? '<p style="margin-top:18px"><button class="btn ghost" data-act="restart">Try another booking</button></p>' : ''}</div>`;
+  }
+
+  // ---------- validation ----------
+  private canContinue(): boolean {
+    const s = this.s;
+    switch (s.step) {
+      case 0: return s.postal.status === 'ok';
+      case 1: return true;
+      case 2: return !!(s.date && s.windowId);
+      case 3: return Object.keys(this.validateCustomer()).length === 0;
+      default: return true;
+    }
+  }
+  private canBook() { return this.canContinue() && this.s.terms && !!this.s.date && !!this.s.windowId; }
+  private validateCustomer(): Record<string, string> {
+    const c = this.s.customer, e: Record<string, string> = {};
+    if (!c.firstName.trim()) e.firstName = 'Please add your first name.';
+    if (!c.lastName.trim()) e.lastName = 'Please add your last name.';
+    if (!EMAIL_RE.test(c.email.trim())) e.email = 'Please enter a valid email, like name@example.com.';
+    if (c.phone.replace(/\D/g, '').length < 10) e.phone = 'Please enter a 10-digit phone number.';
+    if (c.address.trim().length < 4) e.address = 'Please add your street address.';
+    if (!c.city.trim()) e.city = 'Please add your city.';
+    return e;
+  }
+
+  // ---------- events ----------
+  private onClick(ev: Event) {
+    const t = (ev.target as HTMLElement).closest('[data-act]') as HTMLElement | null;
+    if (!t || (t as HTMLButtonElement).disabled) return;
+    const s = this.s, c = this.config, act = t.dataset.act!, id = t.dataset.id ?? '', d = Number(t.dataset.d ?? 0);
+    s.notice = undefined;
+    switch (act) {
+      case 'postal-check': this.checkPostal(); break;
+      case 'svc': {
+        s.sel.serviceId = id;
+        const svc = c.services.find((x) => x.id === id)!;
+        if (!svc.frequencies.includes(s.sel.frequencyId)) {
+          if (s.sel.frequencyId !== 'once') s.lastRecurringFreq = s.sel.frequencyId;
+          s.sel.frequencyId = svc.frequencies[0];
+        } else if (s.sel.frequencyId === 'once' && svc.frequencies.includes(s.lastRecurringFreq)) {
+          s.sel.frequencyId = s.lastRecurringFreq;
+        }
+        break;
+      }
+      case 'home': s.sel.homeTypeId = id; break;
+      case 'bed': s.sel.bedrooms = clamp(s.sel.bedrooms + d, c.home.bedrooms.min, c.home.bedrooms.max); break;
+      case 'bath': s.sel.bathrooms = clamp(s.sel.bathrooms + d * c.home.bathrooms.step, c.home.bathrooms.min, c.home.bathrooms.max); break;
+      case 'freq': s.sel.frequencyId = id; if (id !== 'once') s.lastRecurringFreq = id; break;
+      case 'extra': {
+        const i = s.sel.extras.findIndex((e) => e.id === id);
+        if (i >= 0) s.sel.extras.splice(i, 1); else s.sel.extras.push({ id, qty: 1 });
+        break;
+      }
+      case 'xq': {
+        const e = s.sel.extras.find((x) => x.id === id);
+        const max = c.extras.find((x) => x.id === id)?.maxQty ?? 1;
+        if (e) { e.qty += d; if (e.qty < 1) s.sel.extras = s.sel.extras.filter((x) => x.id !== id); else e.qty = Math.min(e.qty, max); }
+        break;
+      }
+      case 'month': {
+        const [y, m] = s.month.split('-').map(Number);
+        const nd = new Date(Date.UTC(y, m - 1 + d, 1));
+        s.month = `${nd.getUTCFullYear()}-${pad(nd.getUTCMonth() + 1)}`;
+        break;
+      }
+      case 'day': s.date = id; s.windowId = undefined; break;
+      case 'win': s.windowId = id; break;
+      case 'next': return this.next();
+      case 'back': this.go(s.step - 1); return;
+      case 'goto': if (Number(id) < s.step) this.go(Number(id)); return;
+      case 'toggle-sum': s.sumOpen = !s.sumOpen; break;
+      case 'book': this.book(); return;
+      case 'restart': this.idemKey = (globalThis.crypto?.randomUUID?.() ?? String(Date.now())); s.result = undefined; s.date = s.windowId = undefined; s.terms = false; s.avail = null; this.go(0); return;
+    }
+    this.saveDraft();
+    this.render();
+  }
+
+  private onInput(ev: Event) {
+    const t = ev.target as HTMLInputElement;
+    const s = this.s;
+    switch (t.dataset.field) {
+      case 'postal': {
+        s.postal.value = t.value;
+        const n = normalizePostal(t.value);
+        if (n.length === 6 || /^\d{5}$/.test(n)) this.checkPostal(true); else if (s.postal.status !== 'idle') { s.postal.status = 'idle'; this.render(); }
+        return;
+      }
+      case 'cu': {
+        (s.customer as any)[t.dataset.id!] = t.value;
+        if (s.errors[t.dataset.id!] && !this.validateCustomer()[t.dataset.id!]) this.blurValidate(t.dataset.id!, t);
+        this.refreshNav();
+        return;
+      }
+      case 'hp': s.website = t.value; return;
+    }
+  }
+  private onChange(ev: Event) {
+    const t = ev.target as HTMLInputElement;
+    const s = this.s;
+    switch (t.dataset.field) {
+      case 'sqft': s.sel.sqftBandId = t.value; break;
+      case 'mod': s.sel.modifiers = t.checked ? [...new Set([...s.sel.modifiers, t.dataset.id!])] : s.sel.modifiers.filter((m) => m !== t.dataset.id); break;
+      case 'terms': s.terms = t.checked; break;
+      case 'marketing': s.marketing = t.checked; break;
+      case 'cu':
+        // Never re-render on a text field's change/blur: the user may be clicking into the next field,
+        // and replacing the DOM would swallow that click and the text they type next.
+        (s.customer as any)[t.dataset.id!] = t.value;
+        if (t.tagName !== 'SELECT') this.blurValidate(t.dataset.id!, t);
+        this.refreshNav();
+        return;
+      default: return;
+    }
+    this.saveDraft();
+    this.render();
+  }
+  private onKey(ev: KeyboardEvent) {
+    const t = ev.target as HTMLElement;
+    if (ev.key === 'Enter' && t.dataset.field === 'postal') { ev.preventDefault(); this.checkPostal(); }
+  }
+
+  /** Updates only the Continue buttons while typing, so inputs keep focus and the caret never jumps. */
+  private refreshNav() {
+    const ok = this.canContinue();
+    this.root.querySelectorAll<HTMLButtonElement>('[data-act="next"]').forEach((b) => { b.disabled = !ok; });
+  }
+  /** Shows or clears one field's error in place, without touching the rest of the form. */
+  private blurValidate(field: string, input: HTMLInputElement) {
+    const msg = (this.s.customer as any)[field] ? this.validateCustomer()[field] : undefined;
+    if (msg) this.s.errors[field] = msg; else delete this.s.errors[field];
+    input.classList.toggle('err', !!msg);
+    let p = input.nextElementSibling as HTMLElement | null;
+    if (p && !p.classList.contains('err-t')) p = null;
+    if (msg && !p) { p = document.createElement('p'); p.className = 'err-t'; input.after(p); }
+    if (p) { if (msg) p.textContent = msg; else p.remove(); }
+  }
+
+  private checkPostal(silentInvalid = false) {
+    const s = this.s;
+    try {
+      const area = findArea(this.config, s.postal.value);
+      s.postal = { value: normalizePostal(s.postal.value).replace(/^([A-Z]\d[A-Z])(\d[A-Z]\d)$/, '$1 $2'), status: 'ok', area: area.label };
+      if (!s.customer.city) s.customer.city = area.label;
+      this.emit('area_checked', { served: true });
+    } catch (e) {
+      const code = e instanceof QuoteError ? e.code : 'invalid_postal';
+      if (code === 'invalid_postal' && silentInvalid) return;
+      s.postal.status = code === 'area_not_served' ? 'bad' : 'invalid';
+      if (code === 'area_not_served') this.emit('area_checked', { served: false });
+    }
+    this.saveDraft();
+    this.render();
+  }
+
+  private next() {
+    const s = this.s;
+    if (s.step === 3) {
+      s.errors = this.validateCustomer();
+      if (Object.keys(s.errors).length) { this.render(); return; }
+    }
+    if (!this.canContinue()) return;
+    this.go(s.step + 1);
+  }
+  private go(step: number) {
+    this.s.step = clamp(step, 0, STEPS.length - 1);
+    this.s.sumOpen = false;
+    this.saveDraft();
+    this.render();
+    this.host.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+    this.emit('step', { step: this.s.step + 1, name: STEPS[this.s.step] });
+  }
+
+  private async loadMonth(month: string) {
+    this.s.availLoading = true; this.s.availError = undefined;
+    try {
+      const r = await this.adapter.availability(month);
+      this.s.avail = { month, now: r.now, days: r.days };
+      if (this.s.date && !r.days.find((d) => d.date === this.s.date && d.available)) { if (this.s.date.startsWith(month)) { this.s.date = this.s.windowId = undefined; } }
+    } catch (e) {
+      this.s.availError = (e as Error).message;
+    } finally {
+      this.s.availLoading = false;
+      this.render();
+    }
+  }
+
+  private async book() {
+    const s = this.s;
+    if (s.submitting || !this.canBook()) return;
+    if (s.result?.payment) return this.confirmStripe();
+    s.submitting = true; this.render();
+    try {
+      const params = new URLSearchParams(location.search);
+      const utm = Object.fromEntries([...params].filter(([k]) => k.startsWith('utm_')));
+      const res = await this.adapter.createBooking({
+        selection: { ...s.sel, postalCode: s.postal.value }, date: s.date!, windowId: s.windowId!,
+        customer: { ...s.customer, postalCode: s.postal.value }, consent: { terms: true, marketing: s.marketing },
+        idempotencyKey: this.idemKey, source: { url: location.href, referrer: document.referrer || undefined, utm }, website: s.website,
+      });
+      s.result = res;
+      if (res.status === 'pending_payment' && res.payment) { s.payment = res.payment; s.submitting = false; this.render(); return; }
+      this.finish();
+    } catch (e) {
+      s.submitting = false;
+      if (e instanceof ApiError && e.code === 'slot_taken') { s.windowId = undefined; s.avail = null; s.notice = e.message; this.go(2); return; }
+      s.notice = e instanceof ApiError ? e.message : 'Something went wrong. Please try again.';
+      this.render();
+    }
+  }
+
+  private finish() {
+    const r = this.s.result!;
+    r.status = 'confirmed';
+    this.s.submitting = false;
+    this.clearDraft();
+    this.render();
+    this.host.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+    this.emit('booking_completed', { reference: r.reference, value: r.quote.totalCents / 100, currency: r.quote.currency, recurring: !!r.quote.recurring });
+  }
+
+  // ---------- Stripe (live mode only) ----------
+  private async mountStripe() {
+    const p = this.s?.payment;
+    const el = this.root.getElementById('cb-stripe');
+    if (!p || !el || el.childElementCount) return;
+    try {
+      const Stripe = await loadStripe();
+      this.stripe = Stripe(p.publishableKey, p.stripeAccount ? { stripeAccount: p.stripeAccount } : undefined);
+      const elements = this.stripe.elements({ clientSecret: p.clientSecret, appearance: { variables: { colorPrimary: this.config.company.brandColor ?? '#0f766e', borderRadius: '10px' } } });
+      this.stripeEl = { elements, payment: elements.create('payment') };
+      this.stripeEl.payment.mount(el);
+    } catch {
+      this.s.notice = 'The secure card form could not load. Please refresh and try again.';
+      this.render();
+    }
+  }
+  private async confirmStripe() {
+    const s = this.s, p = s.payment!;
+    if (!this.stripe || !this.stripeEl) return;
+    s.submitting = true; this.refreshNav();
+    const fn = p.mode === 'setup' ? 'confirmSetup' : 'confirmPayment';
+    const { error, setupIntent, paymentIntent } = await this.stripe[fn]({ elements: this.stripeEl.elements, redirect: 'if_required', confirmParams: { return_url: location.href } });
+    if (error) { s.submitting = false; s.notice = error.message; this.render(); return; }
+    const intentId = (setupIntent ?? paymentIntent)?.id;
+    if (this.adapter.paymentConfirmed && intentId) s.result = await this.adapter.paymentConfirmed(s.result!.reference, intentId);
+    this.finish();
+  }
+
+  // ---------- analytics + drafts ----------
+  private emit(name: string, detail: Record<string, unknown>) {
+    this.host.dispatchEvent(new CustomEvent(`cleanbook:${name}`, { detail, bubbles: true, composed: true }));
+    const w = window as any;
+    w.dataLayer?.push?.({ event: `cleanbook_${name}`, ...detail });
+  }
+  private draftKey() { return `cleanbook:${this.config.id}`; }
+  private saveDraft() {
+    const s = this.s;
+    try { sessionStorage.setItem(this.draftKey(), JSON.stringify({ sel: s.sel, postal: s.postal, step: Math.min(s.step, 1) })); } catch { /* storage blocked */ }
+  }
+  private restoreDraft() {
+    try {
+      const d = JSON.parse(sessionStorage.getItem(this.draftKey()) ?? 'null');
+      if (!d) return;
+      quote(this.config, { ...d.sel, postalCode: d.postal?.status === 'ok' ? d.postal.value : this.config.serviceAreas[0] ? 'A1A1A1' : '' }); // throws if config changed
+      this.s.sel = d.sel; this.s.postal = d.postal; this.s.step = d.postal?.status === 'ok' ? d.step : 0;
+    } catch { /* old or invalid draft: start fresh */ }
+  }
+  private clearDraft() { try { sessionStorage.removeItem(this.draftKey()); } catch { /* ignore */ } }
+}
+
+// ---------- helpers ----------
+function clamp(n: number, lo: number, hi: number) { return Math.min(hi, Math.max(lo, n)); }
+function addDays(d: string, n: number) { const [y, m, dd] = d.split('-').map(Number); return new Date(Date.UTC(y, m - 1, dd + n)).toISOString().slice(0, 10); }
+function fmtDate(d: string) {
+  const [y, m, dd] = d.split('-').map(Number);
+  return new Intl.DateTimeFormat('en-CA', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, dd)));
+}
+function fmtTime(hhmm: string) { const [h, m] = hhmm.split(':').map(Number); const h12 = h % 12 || 12; return `${h12}${m ? `:${pad(m)}` : ''} ${h < 12 ? 'am' : 'pm'}`; }
+function fmtRange(a: string, b: string) { return `${fmtTime(a)} to ${fmtTime(b)}`; }
+function inkFor(hex: string) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex); if (!m) return '#fff';
+  const n = parseInt(m[1], 16), lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return lum > 0.62 ? '#111' : '#fff';
+}
+let stripePromise: Promise<any> | null = null;
+function loadStripe(): Promise<any> {
+  const w = window as any;
+  if (w.Stripe) return Promise.resolve(w.Stripe);
+  return (stripePromise ??= new Promise((res, rej) => {
+    const sc = document.createElement('script');
+    sc.src = 'https://js.stripe.com/v3/'; sc.async = true;
+    sc.onload = () => res(w.Stripe); sc.onerror = rej;
+    document.head.appendChild(sc);
+  }));
+}
