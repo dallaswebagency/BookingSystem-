@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CleanBook booking form demo</title>
+<meta name="claude:search" content="A working demo of an instant-price booking form for a cleaning company. Visitors enter a postal code, choose a service, home size, frequency and extras, pick a day and arrival window, add contact details and book, with a live price total. Clean white form with a teal accent on a soft grey page, similar to BookingKoala or Launch27 booking forms.">
+<style>
+/*
+VOICE: calm, practical, a real booking page a homeowner would trust
+IDEA: the client's own booking page, with the form as the only object
+PICTURE: the working form itself, at the top under a modest title
+COLOUR and TYPE: soft grey ground, white form, teal brand accent; system sans
+LAYOUT: one column up to 1080px; form first, three short notes under it
+*/
+:root{color-scheme:light;--bg:#eef2f1;--ink:#16211f;--muted:#5b6866}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,4vw,48px) max(4vw,12px);max-width:1080px;margin:0 auto}
+h1{font-size:clamp(26px,4vw,36px);line-height:1.1;margin:0 0 6px;text-wrap:balance}
+.lede{color:var(--muted);margin:0 0 22px;max-width:62ch}
+.notes{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));margin-top:26px}
+.notes div{background:#fff;border:1px solid #dfe5e3;border-radius:14px;padding:14px 16px;font-size:14.5px;color:var(--muted)}
+.notes b{color:var(--ink);display:block;margin-bottom:2px}
+.sample{font-size:13px;color:var(--muted);margin-top:18px}
+code{background:#fff;border:1px solid #dfe5e3;border-radius:6px;padding:1px 5px;font-size:13px;overflow-wrap:anywhere}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main class="band">
+  <h1>Book a clean</h1>
+  <p class="lede">Try a full booking: enter a Calgary postal code such as T2P 1J9, set up the home, pick a time and book. Nothing is saved.</p>
+
+  <div data-cleanbook-demo></div>
+
+  <div class="notes">
+    <div><b>One form, any website</b>The same two lines of code add it to WordPress, PHP, Laravel, Next.js, Wix or Webflow.</div>
+    <div><b>Prices you can trust</b>The browser shows the price instantly; the server recalculates every booking to the cent.</div>
+    <div><b>Fits every site</b>It inherits the site's font and brand colour, and no theme can break its layout.</div>
+  </div>
+  <p class="sample">Sample company, prices and open times for the demo: Sparkle Home Cleaning, Calgary, CAD, GST 5%. Try <code>M5V 2T6</code> to see an area that isn't served.</p>
+</main>
+<script src="widget-demo.js"></script>
+</body>
+</html>

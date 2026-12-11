@@ -31,17 +31,17 @@ textarea.inp{height:auto;min-height:84px;padding:12px 14px;resize:vertical}
 .btn:disabled{opacity:.45;cursor:not-allowed}
 .btn.ghost{background:var(--soft);color:var(--ink)}
 .cards{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
-.card{display:block;text-align:left;width:100%;padding:14px 16px;border:1.5px solid var(--line);border-radius:var(--r);background:#fff;position:relative;transition:border-color .15s,box-shadow .15s}
+.card{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;text-align:left;width:100%;padding:14px 16px;border:1.5px solid var(--line);border-radius:var(--r);background:#fff;position:relative;transition:border-color .15s,box-shadow .15s}
 .card:hover{border-color:color-mix(in srgb,var(--brand) 50%,var(--line))}
 .card[aria-pressed=true]{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand) inset;background:color-mix(in srgb,var(--brand) 5%,#fff)}
 .card:disabled{opacity:.45;cursor:not-allowed}
 .card b{display:block;font-size:16px}
 .card small{display:block;color:var(--muted);font-size:13.5px;margin-top:2px}
-.card .price{position:absolute;right:14px;top:14px;font-size:13.5px;font-weight:650;color:var(--brand)}
-.card .badge{display:inline-block;margin-top:6px;font-size:12.5px;font-weight:650;padding:2px 8px;border-radius:99px;background:color-mix(in srgb,var(--brand) 12%,#fff);color:var(--brand)}
+.card .price{display:block;margin-top:auto;padding-top:8px;font-size:14px;font-weight:650;color:var(--brand)}
+.card .badge{display:inline-block;align-self:flex-start;margin-top:6px;font-size:12.5px;font-weight:650;padding:2px 8px;border-radius:99px;background:color-mix(in srgb,var(--brand) 12%,#fff);color:var(--brand)}
 .card .pop{position:absolute;top:-10px;right:12px;font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--brand);color:var(--brand-ink)}
 .seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px}
-.seg .card{text-align:center;padding:11px 8px;display:grid;place-items:center}
+.seg .card{text-align:center;padding:11px 8px;align-items:center;justify-content:center}
 .seg .card b{font-size:15px;line-height:1.25}
 .counter{display:flex;align-items:center;justify-content:space-between;border:1.5px solid var(--line);border-radius:12px;padding:6px 6px 6px 14px;min-height:56px}
 .counter .lab{font-weight:600}
