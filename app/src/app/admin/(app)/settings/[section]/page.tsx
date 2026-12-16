@@ -7,6 +7,7 @@ import { ListEditor } from '@/components/ListEditor';
 import { PersonFields } from '@/components/PersonForm';
 import { TEMPLATES, SHORT_CODES, sampleEmails } from '@/lib/notify';
 import { EmailDesigner } from '@/components/EmailDesigner';
+import { ColorField, LogoField } from '@/components/SettingsFields';
 import { featureOn } from '@/lib/platform';
 import { brandForCompany } from '@/lib/brand';
 import { LEAD_KINDS } from '@/lib/leads';
@@ -24,14 +25,20 @@ import { assignLocationAction, disconnectCalendarAction, syncCalendarsAction } f
 export const metadata = { title: 'Settings' };
 
 function Card({ title, sub, children }: { title: string; sub?: string; children: React.ReactNode }) {
-  return <section className="card space-y-4 p-5"><div><h2 className="text-[16px] font-semibold">{title}</h2>{sub && <p className="mt-0.5 text-muted">{sub}</p>}</div>{children}</section>;
+  return (
+    <section className="card overflow-hidden">
+      <header className="border-b border-line bg-[#fcfcfe] px-5 py-4 lg:px-6"><h2 className="text-[16px] font-bold tracking-[-0.01em]">{title}</h2>{sub && <p className="mt-0.5 text-[13.5px] text-muted">{sub}</p>}</header>
+      <div className="space-y-4 px-5 py-5 lg:px-6">{children}</div>
+    </section>
+  );
 }
 function Toggle({ name, label, hint, on }: { name: string; label: string; hint?: string; on: boolean }) {
   return (
-    <label className="flex items-start gap-2.5">
+    <label className="flex cursor-pointer items-start gap-3">
       <input type="hidden" name={`_b.${name}`} value="1" />
-      <input type="checkbox" name={name} defaultChecked={on} className="mt-1" />
-      <span><span className="font-medium">{label}</span>{hint && <span className="block text-[13px] text-muted">{hint}</span>}</span>
+      <input type="checkbox" name={name} defaultChecked={on} role="switch"
+        className="relative mt-0.5 h-[22px] w-[40px] shrink-0 cursor-pointer appearance-none rounded-full bg-[#d0d5dd] transition-colors before:absolute before:left-[3px] before:top-[3px] before:size-4 before:rounded-full before:bg-white before:shadow-sm before:transition-transform checked:bg-brand-600 checked:before:translate-x-[18px] focus-visible:ring-4 focus-visible:ring-brand-100" />
+      <span><span className="font-semibold">{label}</span>{hint && <span className="block text-[13px] text-muted">{hint}</span>}</span>
     </label>
   );
 }
@@ -50,7 +57,19 @@ export default async function SettingsSection({ params, searchParams }: { params
   const appUrl = (process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '');
   const freqOpts = c.frequencies.map((f) => ({ value: f.id, label: f.label }));
   const svcOpts = c.services.map((x) => ({ value: x.id, label: x.name }));
-  const Save = ({ label = 'Save changes' }: { label?: string }) => <div className="sticky bottom-[calc(64px+env(safe-area-inset-bottom))] -mx-1 bg-canvas/90 px-1 py-3 backdrop-blur lg:bottom-0"><button className="btn-primary max-lg:w-full">{label}</button></div>;
+  const withCur = <T,>(list: T[], v: T) => (list.includes(v) ? list : [v, ...list]);
+  const zones = withCur(Intl.supportedValuesOf('timeZone'), c.company.timezone);
+  const currencies = withCur(['CAD', 'USD', 'GBP', 'AUD', 'NZD', 'EUR', 'INR', 'ZAR', 'AED', 'SGD'], c.company.currency);
+  const LOCALES: [string, string][] = [['en-CA', 'English (Canada)'], ['en-US', 'English (US)'], ['en-GB', 'English (UK)'], ['en-AU', 'English (Australia)'], ['en-NZ', 'English (New Zealand)'], ['en-IN', 'English (India)'], ['fr-CA', 'French (Canada)']];
+  const locales = LOCALES.some(([v]) => v === c.company.locale) ? LOCALES : [[c.company.locale, c.company.locale] as [string, string], ...LOCALES];
+  const Save = ({ label = 'Save changes' }: { label?: string }) => (
+    <div className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] z-10 lg:bottom-4">
+      <div className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-white/95 px-4 py-3 shadow-[0_12px_32px_-12px_rgba(20,26,43,0.25)] backdrop-blur">
+        <span className="hidden text-[13.5px] text-muted sm:block">Changes apply to your whole team and your booking form.</span>
+        <button className="btn-primary px-5 max-sm:w-full">{label}</button>
+      </div>
+    </div>
+  );
 
   let title = '', sub = '', body: React.ReactNode = null;
 
@@ -58,31 +77,39 @@ export default async function SettingsSection({ params, searchParams }: { params
     case 'general':
       title = 'General'; sub = 'Your business details, how dates and money look, and the payment types you take.';
       body = <>
-        <Card title="Business">
-          <div className="grid gap-3 sm:grid-cols-2">
+        <Card title="Business" sub="How customers see and reach you.">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             <F name="name" label="Business name" value={c.company.name} />
-            <F name="email" label="Business email (replies go here)" value={c.company.email} type="email" />
+            <F name="email" label="Business email" value={c.company.email} type="email" hint="Customer replies go here." />
             <F name="phone" label="Phone" value={c.company.phone} />
-            <F name="logo" label="Logo URL" value={c.company.logo} placeholder="https://..." />
-            <F name="brandColor" label="Brand colour (booking form buttons)" value={c.company.brandColor} type="color" />
-            <F name="timezone" label="Time zone" value={c.company.timezone} hint="e.g. America/Edmonton, America/Chicago, Europe/London" />
-            <F name="currency" label="Currency" value={c.company.currency} hint="CAD, USD, GBP, AUD, EUR" />
-            <F name="locale" label="Language and region" value={c.company.locale} hint="en-CA, en-US, en-GB, en-AU" />
           </div>
         </Card>
-        <Card title="Display">
-          <div className="grid gap-3 sm:grid-cols-3">
+        <Card title="Brand" sub="Your logo and colour on the booking form, customer portal and emails.">
+          <div className="grid gap-5 lg:grid-cols-2">
+            <LogoField name="logo" label="Logo" value={c.company.logo} />
+            <ColorField name="brandColor" label="Brand colour" value={c.company.brandColor} hint="Used for buttons and highlights on your booking form." />
+          </div>
+        </Card>
+        <Card title="Region" sub="Time zone, money and how dates and times are shown.">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Sel name="timezone" label="Time zone" value={c.company.timezone} options={zones.map((z) => [z, z.replace(/_/g, ' ')])} />
+            <Sel name="currency" label="Currency" value={c.company.currency} options={currencies.map((x) => [x, x])} />
+            <Sel name="locale" label="Language and region" value={c.company.locale} options={locales} />
+          </div>
+          <div className="grid gap-4 border-t border-line pt-4 sm:grid-cols-3">
             <Sel name="general.dateFormat" label="Date format" value={s.general.dateFormat} options={[['MM/DD/YYYY', 'MM/DD/YYYY'], ['DD/MM/YYYY', 'DD/MM/YYYY'], ['YYYY-MM-DD', 'YYYY-MM-DD']]} />
             <Sel name="general.timeFormat" label="Time format" value={s.general.timeFormat} options={[['12h', '12 hour'], ['24h', '24 hour']]} />
             <Sel name="general.calendarDefault" label="Dashboard calendar opens on" value={s.general.calendarDefault} options={[['month', 'Month'], ['week', 'Week'], ['day', 'Day'], ['list', 'List']]} />
           </div>
         </Card>
-        <Card title="Payment types">
-          <Toggle name="general.acceptCard" label="Credit card" on={s.general.acceptCard} />
-          <Toggle name="general.acceptCash" label="Cash / check" on={s.general.acceptCash} />
+        <Card title="Payment types" sub="How customers can pay when they book.">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="rounded-xl border border-line p-4"><Toggle name="general.acceptCard" label="Credit card" hint="Card saved at booking, charged when the job is done." on={s.general.acceptCard} /></div>
+            <div className="rounded-xl border border-line p-4"><Toggle name="general.acceptCash" label="Cash or cheque" hint="Customer pays the cleaner or by invoice." on={s.general.acceptCash} /></div>
+          </div>
           <F name="general.cashLabel" label="Name for cash payments" value={s.general.cashLabel} className="max-w-xs" />
         </Card>
-        <Card title="Links">
+        <Card title="Links" sub="Pages we send customers to.">
           <F name="general.googleReviewUrl" label="Google review link" value={s.general.googleReviewUrl} hint="Happy customers are asked to paste their review here after rating you." placeholder="https://g.page/r/.../review" />
           <F name="general.supportUrl" label="Help / FAQ page" value={s.general.supportUrl} placeholder="https://yoursite.com/faq" />
         </Card>
