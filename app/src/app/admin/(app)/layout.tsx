@@ -2,11 +2,12 @@ import Link from 'next/link';
 import { Suspense } from 'react';
 import { requireAdmin, fullName } from '@/lib/auth';
 import { unassignedCount } from '@/lib/bookings';
+import { openLeadCount } from '@/lib/queries';
 import { NavLink } from '@/components/NavLink';
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const { user, company } = await requireAdmin();
-  const unassigned = await unassignedCount(company.id);
+  const [unassigned, openLeads] = await Promise.all([unassignedCount(company.id), openLeadCount(company.id)]);
   const S = ({ children: c }: { children: React.ReactNode }) => <div className="mb-1 mt-4 px-3 text-[11px] font-semibold uppercase tracking-wider text-muted">{c}</div>;
   return (
     <div className="flex min-h-screen">
@@ -24,10 +25,15 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             <NavLink href="/admin/bookings?folder=cancelled">Cancellations</NavLink>
             <NavLink href="/admin/bookings?folder=drafts">Drafts</NavLink>
             <NavLink href="/admin/charges">Booking charges</NavLink>
+            <NavLink href="/admin/invoices">Invoices</NavLink>
             <S>People</S>
+            <NavLink href="/admin/leads" badge={openLeads}>Leads</NavLink>
             <NavLink href="/admin/customers">Customers</NavLink>
             <NavLink href="/admin/providers">Providers</NavLink>
+            <NavLink href="/admin/leads?kind=applicant">Hiring</NavLink>
             <S>Business</S>
+            <NavLink href="/admin/marketing">Marketing</NavLink>
+            <NavLink href="/admin/reports">Reports</NavLink>
             <NavLink href="/admin/reviews">Ratings</NavLink>
             <NavLink href="/admin/logs">Logs</NavLink>
             <NavLink href="/admin/settings">Settings</NavLink>
@@ -47,7 +53,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           </div>
         </header>
         <nav className="flex gap-1 overflow-x-auto border-b border-line bg-white px-3 py-2 lg:hidden">
-          {[['/admin', 'Dashboard'], ['/admin/bookings?folder=upcoming', 'Bookings'], ['/admin/charges', 'Charges'], ['/admin/customers', 'Customers'], ['/admin/providers', 'Providers'], ['/admin/settings', 'Settings']].map(([h, l]) => (
+          {[['/admin', 'Dashboard'], ['/admin/bookings?folder=upcoming', 'Bookings'], ['/admin/charges', 'Charges'], ['/admin/leads', 'Leads'], ['/admin/customers', 'Customers'], ['/admin/providers', 'Providers'], ['/admin/marketing', 'Marketing'], ['/admin/reports', 'Reports'], ['/admin/settings', 'Settings']].map(([h, l]) => (
             <Link key={h} href={h} className="rounded-md px-2.5 py-1.5 text-[13px] hover:bg-canvas">{l}</Link>
           ))}
         </nav>

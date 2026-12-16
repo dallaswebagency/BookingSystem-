@@ -66,3 +66,9 @@ export async function getBookingFull(companyId: number, id: number) {
   const rows = await listBookings(companyId, [eq(schema.bookings.id, id)]);
   return rows[0] ?? null;
 }
+
+export async function openLeadCount(companyId: number) {
+  const db = await getDb();
+  const [{ n }] = await db.select({ n: sql<number>`count(*)` }).from(schema.leads).where(and(eq(schema.leads.companyId, companyId), eq(schema.leads.status, 'open'), sql`${schema.leads.kind} <> 'applicant'`));
+  return Number(n);
+}
