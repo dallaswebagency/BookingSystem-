@@ -165,7 +165,6 @@ export async function saveSettingsAction(fd: FormData) {
       } else e.logoUrl = before.logoUrl;
       break;
     }
-    case 'photos': settings.photoQuotes = readFlat(fd, 'photoQuotes', settings.photoQuotes); settings.photoQuotes.maxPhotos = Math.min(10, Math.max(1, settings.photoQuotes.maxPhotos)); break;
     case 'memberships': {
       settings.memberships.enabled = fd.get('memberships.enabled') === 'on';
       settings.memberships.plans = ids(parse<{ id?: string; name: string; monthly: number; discountPct: number; perks: string }>(fd, 'plans').filter((p) => p.name?.trim()), (p) => p.name)

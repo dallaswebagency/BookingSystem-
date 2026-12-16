@@ -91,8 +91,6 @@ export const TEMPLATES: Template[] = [
     body: '{{purchaser_name}} bought a {{gift_amount}} gift card for {{recipient_name}}. Code {{gift_code}}.' },
   { key: 'admin_sms_received', audience: 'admin', name: 'New text message from a customer', subject: 'Text from {{from_name}}',
     body: '{{from_name}} ({{from_phone}}) texted:\n\n"{{text}}"\n\nReply from your inbox: {{inbox_link}}' },
-  { key: 'admin_photo_quote', audience: 'admin', name: 'Photo quote request', subject: 'Photo quote: {{lead_name}}',
-    body: '{{lead_name}} ({{lead_email}}, {{lead_phone}}) sent {{photo_count}} photos of their home.\n\n{{estimate}}\n\nOpen: {{lead_link}}' },
   { key: 'admin_membership_started', audience: 'admin', name: 'New member', subject: 'New {{plan_name}} member: {{customer_name}}',
     body: '{{customer_name}} joined {{plan_name}} at {{plan_price}} a month.' },
   { key: 'admin_membership_manual', audience: 'admin', name: 'Membership due (paid by cash/invoice)', subject: 'Collect {{plan_price}} from {{customer_name}}',

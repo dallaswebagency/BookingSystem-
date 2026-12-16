@@ -27,7 +27,6 @@ export default async function Plans({ searchParams }: { searchParams: SP }) {
               <label className="block"><span className="label">Short description</span><input name="blurb" defaultValue={x.blurb} className={n} /></label>
               <div className="space-y-1.5 text-[14px]">
                 <label className="flex items-center gap-2"><input type="checkbox" name="sms" value={x.id} defaultChecked={x.sms} /> Text messages and inbox</label>
-                <label className="flex items-center gap-2"><input type="checkbox" name="ai" value={x.id} defaultChecked={x.ai} /> AI price from photos</label>
                 <label className="flex items-center gap-2"><input type="checkbox" name="removeBranding" value={x.id} defaultChecked={x.removeBranding} /> Can remove &quot;Booking by Cleaning Digital&quot;</label>
               </div>
               <p className="text-[12px] text-muted">Plan id: {x.id}</p>

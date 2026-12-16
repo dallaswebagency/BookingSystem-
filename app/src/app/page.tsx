@@ -28,7 +28,7 @@ const DAY: { time: string; title: string; text: string; icon: IconName }[] = [
 ];
 
 const GROUPS: { title: string; icon: IconName; items: string[] }[] = [
-  { title: 'Get booked', icon: 'globe', items: ['Booking form for any website, with instant prices', 'Price by rooms, size, extras and frequency', 'AI price from photos the customer sends', 'Leads saved when someone leaves the form', 'Weekly, biweekly and monthly plans'] },
+  { title: 'Get booked', icon: 'globe', items: ['Booking form for any website, with instant prices', 'Price by rooms, size, extras and frequency', 'Waitlist when your days are full', 'Leads saved when someone leaves the form', 'Weekly, biweekly and monthly plans'] },
   { title: 'Run the day', icon: 'calendar', items: ['Calendar by cleaner, day, week or month', 'Unassigned jobs flagged until someone takes them', 'Cleaner phone app with checklists and clock-in', 'Two-way text inbox with every customer', 'Google Calendar sync and multiple locations'] },
   { title: 'Get paid', icon: 'dollar', items: ['Cards saved at booking and charged when done', 'Invoices for commercial and pay-later clients', 'Cancellation and late fees from your policy', 'Payments go straight to your own Stripe', 'Reports on sales, jobs and cleaners'] },
   { title: 'Grow', icon: 'chart', items: ['Review booster for Google reviews', 'Referral rewards, gift cards and discount codes', 'Memberships with member pricing', 'Win-back offers for quiet customers', 'Emails and texts in your own brand'] },
@@ -45,7 +45,7 @@ export default async function Home() {
     [`What happens when the ${p.trialDays} days are up?`, `Choose a plan and nothing changes. If you don't, you get ${p.graceDays} extra days, then the account pauses. Your data stays safe and comes back as soon as you pick a plan.`],
     ['Can I put the booking form on my own website?', 'Yes. Copy one line of code into WordPress, Wix, Squarespace, Webflow or any other site, or share your booking link on Facebook and Google.'],
     [`Does ${b.name} take a cut of my payments?`, `No. Customer payments go straight to your own Stripe account. ${b.name} only charges the monthly plan.`],
-    ['Is there a limit on cleaners or bookings?', 'No. Every plan has unlimited cleaners, bookings and locations. Plans only differ in features like texting and AI quotes.'],
+    ['Is there a limit on cleaners or bookings?', 'No. Every plan has unlimited cleaners, bookings and locations. Plans only differ in features like texting and your own branding.'],
     ['Do my cleaners need to download an app?', 'No app store needed. Cleaners open a link on their phone and add it to the home screen. It works offline and sends a notification for new jobs.'],
     ['Can I bring my customers over?', 'Yes. Import them from a spreadsheet, or ask us and we will help you move.'],
     ['Can I leave whenever I want?', 'Yes. There is no contract, and you can download a full backup of your customers and bookings any time.'],

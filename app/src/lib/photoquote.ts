@@ -1,5 +1,4 @@
 import 'server-only';
-import { featureOn } from './platform';
 import { eq } from 'drizzle-orm';
 import { getDb, schema } from '@/db';
 import type { Company, PhotoEstimate } from '@/db/schema';
@@ -18,11 +17,11 @@ import { moneyFor, selectionSummary } from './format';
 export const aiAvailable = () => !!process.env.ANTHROPIC_API_KEY;
 const MAX_BYTES = 1_500_000;
 
-export async function photoQuoteMode(company: Company): Promise<'ai' | 'office' | 'off'> {
-  const s = withDefaults(company.settings).photoQuotes;
-  if (!s.enabled) return 'off';
-  // Instant AI pricing is a paid-plan feature; on other plans photos still come to the office as a lead.
-  return s.useAi && aiAvailable() && (await featureOn(company, 'ai')) ? 'ai' : 'office';
+// Photo quotes are retired: the booking form no longer offers them and the API refuses new ones.
+// Old photo-quote leads and their pictures stay readable in Leads.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export async function photoQuoteMode(_company: Company): Promise<'ai' | 'office' | 'off'> {
+  return 'off';
 }
 
 function parsePhotos(list: unknown, max: number) {

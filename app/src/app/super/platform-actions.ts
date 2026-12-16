@@ -38,7 +38,7 @@ export async function savePlansAction(fd: FormData) {
   const plans: Plan[] = ids.map((id, i) => ({
     id: slug(id) || `plan-${i + 1}`, name: String(fd.getAll('name')[i] ?? '').trim() || `Plan ${i + 1}`, price: num(fd.getAll('price')[i]), currency: String(fd.getAll('currency')[i] ?? 'USD').toUpperCase().slice(0, 3) || 'USD',
     blurb: String(fd.getAll('blurb')[i] ?? '').trim(), active: fd.getAll('active').map(String).includes(id),
-    sms: fd.getAll('sms').map(String).includes(id), ai: fd.getAll('ai').map(String).includes(id), removeBranding: fd.getAll('removeBranding').map(String).includes(id), calendar: true,
+    sms: fd.getAll('sms').map(String).includes(id), ai: false, removeBranding: fd.getAll('removeBranding').map(String).includes(id), calendar: true,
   })).filter((x) => x.name);
   const newId = slug(String(fd.get('newId') ?? ''));
   if (newId && !plans.some((x) => x.id === newId)) plans.push({ id: newId, name: String(fd.get('newName') || newId), price: num(fd.get('newPrice')), currency: plans[0]?.currency ?? 'USD', blurb: '', active: false, sms: false, ai: false, removeBranding: false, calendar: true });

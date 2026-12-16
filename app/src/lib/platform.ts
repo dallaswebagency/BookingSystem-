@@ -17,7 +17,7 @@ export const DEFAULT_PLATFORM: PlatformSettings = {
   trialDays: 14, graceDays: 7, trialPlan: 'pro', supportEmail: 'dv@dallaswebagency.us',
   plans: [
     { id: 'starter', name: 'Starter', price: 49, currency: 'USD', blurb: 'Everything you need to take bookings and run your team.', active: true, sms: false, ai: false, removeBranding: false, calendar: true },
-    { id: 'pro', name: 'Pro', price: 99, currency: 'USD', blurb: 'Texting, AI quotes and your own branding, for growing companies.', active: true, sms: true, ai: true, removeBranding: true, calendar: true },
+    { id: 'pro', name: 'Pro', price: 99, currency: 'USD', blurb: 'Texting and your own branding, for growing companies.', active: true, sms: true, ai: true, removeBranding: true, calendar: true },
   ],
 };
 
@@ -29,7 +29,7 @@ export async function platformSettings(): Promise<PlatformSettings> {
   let value = DEFAULT_PLATFORM;
   try { if (row?.value?.json) value = { ...DEFAULT_PLATFORM, ...JSON.parse(row.value.json) }; } catch { /* keep defaults */ }
   // Older saved settings had a third "Agency" plan and cleaner/booking/location limits: keep only the plans in use, without limits.
-  value = { ...value, plans: value.plans.filter((x) => x.id !== 'agency' || !value.plans.some((y) => y.id === 'pro')).map(({ id, name, price, currency, blurb, active, sms, ai, removeBranding, calendar }) => ({ id, name, price, currency, blurb, active, sms, ai, removeBranding, calendar })) };
+  value = { ...value, plans: value.plans.filter((x) => x.id !== 'agency' || !value.plans.some((y) => y.id === 'pro')).map(({ id, name, price, currency, blurb, active, sms, ai, removeBranding, calendar }) => ({ id, name, price, currency, blurb: blurb === 'Texting, AI quotes and your own branding, for growing companies.' ? 'Texting and your own branding, for growing companies.' : blurb, active, sms, ai: false, removeBranding, calendar })) };
   cache = { at: Date.now(), value };
   return value;
 }
@@ -57,7 +57,6 @@ export function planFeatures(p: Plan, brand: string, isFirst: boolean): string[]
   return [
     ...(isFirst ? ['Unlimited cleaners and bookings', 'Booking form, calendar and cleaner app', 'Card payments and invoices', 'Reviews, referrals and gift cards'] : ['Everything in Starter']),
     ...(p.sms ? ['Text messages and two-way inbox'] : []),
-    ...(p.ai ? ['AI price from photos'] : []),
     ...(p.removeBranding ? [`Remove "Booking by ${brand}"`] : []),
   ];
 }

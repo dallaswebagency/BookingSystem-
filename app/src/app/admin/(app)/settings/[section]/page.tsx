@@ -19,7 +19,6 @@ import { calendarLink } from '@/lib/sign';
 import { listLocations } from '@/lib/locations';
 import { webhookUrl } from '@/lib/inbox';
 import { calendarLinksFor, googleConfigured, redirectUri } from '@/lib/gcal';
-import { aiAvailable } from '@/lib/photoquote';
 import { assignLocationAction, disconnectCalendarAction, syncCalendarsAction } from '../../feature-actions';
 
 export const metadata = { title: 'Settings' };
@@ -499,18 +498,6 @@ export default async function SettingsSection({ params, searchParams }: { params
       body = <EmailDesigner initial={s.emailBrand} company={{ name: co.name, logo: co.logo, brandColor: co.brandColor, phone: co.phone, email: co.email }} samples={sampleEmails(company)} userEmail={user.email} canRemoveBranding={canRemove} poweredBy={pb.poweredBy} />;
       break;
     }
-
-    case 'photos':
-      title = 'Photo quotes'; sub = 'Customers who aren\'t sure of their home size can snap a few rooms on the booking form.';
-      body = <>
-        <Card title="Photo quotes">
-          <Toggle name="photoQuotes.enabled" label="Show 'Get a price from photos' on the booking form" on={s.photoQuotes.enabled} />
-          <Toggle name="photoQuotes.useAi" label="Price it instantly with AI" hint={aiAvailable() ? 'AI reads the photos against your own services, rooms and extras and fills in the form. You still get every request in Leads > Photo quotes.' : 'Needs ANTHROPIC_API_KEY on the server. Until then, photos come to you in Leads > Photo quotes and you reply with a price.'} on={s.photoQuotes.useAi} />
-          <F name="photoQuotes.maxPhotos" label="Most photos per request" value={s.photoQuotes.maxPhotos} type="number" className="max-w-xs" />
-        </Card>
-        <Save />
-      </>;
-      break;
 
     case 'locations': {
       title = 'Locations'; sub = 'Run more than one branch from one account. Each location covers its own postal codes, can price higher or lower than your main price list, and has its own phone, email and providers. Bookings go to the location that covers their postal code.';

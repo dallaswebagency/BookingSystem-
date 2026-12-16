@@ -15,7 +15,6 @@ export const LEAD_KINDS: { kind: LeadKind; label: string; hint: string }[] = [
   { kind: 'poor_rating', label: 'Poor ratings', hint: '3 stars or lower. Call, fix it, and keep the customer.' },
   { kind: 'one_time', label: 'One-time to recurring', hint: 'Finished a one-time clean. Offer a recurring plan.' },
   { kind: 'lapsed', label: 'Lapsed customers', hint: 'Have not booked in a while. Win-back messages went out; give them a call too.' },
-  { kind: 'photo_quote', label: 'Photo quotes', hint: 'Sent photos of their home for a price. Check the estimate and reply fast.' },
   { kind: 'contact', label: 'Contact form', hint: 'Questions and quote requests from your website.' },
   { kind: 'manual', label: 'Added by office', hint: 'Leads you added yourself.' },
 ];
