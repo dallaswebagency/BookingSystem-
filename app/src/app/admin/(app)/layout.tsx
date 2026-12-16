@@ -25,7 +25,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     return (
       <div className="min-h-screen bg-canvas">
         <header className="flex items-center justify-between border-b border-line bg-white px-4 py-3 lg:px-8">
-          <span className="text-[18px] font-bold" style={{ color: brand.color }}>{brand.logoUrl ? <img src={brand.logoUrl} alt={brand.name} className="h-7 w-auto" /> : brand.name}</span>
+          <span className="text-[18px] font-bold" style={{ color: brand.color }}>{company.config.company.logo ? <img src={company.config.company.logo} alt={company.name} className="h-8 w-auto max-w-[200px] object-contain" /> : brand.logoUrl ? <img src={brand.logoUrl} alt={brand.name} className="h-7 w-auto" /> : brand.name}</span>
           <form action={logoutAction}><input type="hidden" name="area" value="admin" /><button className="btn-ghost">Log out</button></form>
         </header>
         <main className="mx-auto max-w-5xl px-4 py-6 lg:px-8">{children}</main>
@@ -35,6 +35,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const [unassigned, openLeads, unread, locations, locId, banner, news, replies, brand] = await Promise.all([unassignedCount(company.id), openLeadCount(company.id), unreadTexts(company.id), listLocations(company.id, true), adminLocationId(user), billingBanner(company), announcementsFor(company), openTicketsForCompany(company.id), brandForCompany(company)]);
   const helpBadge = replies.length;
   const S = ({ children: c }: { children: React.ReactNode }) => <div className="mb-1.5 mt-5 px-3 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-white/35">{c}</div>;
+  const companyLogo = company.config.company.logo ?? '';
   const initials = ((user.firstName?.[0] ?? '') + (user.lastName?.[0] ?? '')).toUpperCase() || 'ME';
   return (
     <>
@@ -48,8 +49,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     <div className="flex min-h-screen">
       <aside className="sticky top-0 hidden h-screen w-[264px] shrink-0 flex-col bg-[linear-gradient(180deg,#24101a_0%,var(--color-side)_55%,#12070b_100%)] text-white lg:flex">
         <div className="px-5 pb-4 pt-5">
-          <Link href="/admin" className="block" aria-label={brand.name}>
-            {brand.logoOnDark ? <img src={brand.logoOnDark} alt={brand.name} className="h-9 w-auto" /> : brand.logoUrl ? <span className="inline-flex rounded-xl bg-white px-3 py-2"><img src={brand.logoUrl} alt={brand.name} className="h-7 w-auto" /></span> : <span className="text-[19px] font-bold">{brand.name}</span>}
+          <Link href="/admin" className="block" aria-label={companyLogo ? company.name : brand.name}>
+            {companyLogo ? <span className="flex h-14 items-center justify-center rounded-2xl bg-white px-4 shadow-[0_6px_18px_rgba(0,0,0,0.25)]"><img src={companyLogo} alt={company.name} className="max-h-10 w-auto max-w-full object-contain" /></span> : brand.logoOnDark ? <img src={brand.logoOnDark} alt={brand.name} className="h-9 w-auto" /> : brand.logoUrl ? <span className="inline-flex rounded-xl bg-white px-3 py-2"><img src={brand.logoUrl} alt={brand.name} className="h-7 w-auto" /></span> : <span className="text-[19px] font-bold">{brand.name}</span>}
           </Link>
         </div>
         <form action="/admin/search" className="mx-3 mb-3">
@@ -96,9 +97,12 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       </aside>
       <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-line bg-white/95 px-4 backdrop-blur lg:hidden">
-          <Link href="/admin" className="min-w-0 leading-tight">
-            <span className="block truncate text-[16px] font-bold text-ink">{company.name}</span>
+          <Link href="/admin" className="flex min-w-0 items-center gap-2.5 leading-tight">
+            {companyLogo && <img src={companyLogo} alt="" className="h-9 w-auto max-w-[170px] shrink-0 object-contain" />}
+            <span className="min-w-0">
+            <span className={companyLogo ? 'sr-only' : 'block truncate text-[16px] font-bold text-ink'}>{company.name}</span>
             {locId && <span className="block truncate text-[11.5px] text-muted">{locations.find((l) => l.id === locId)?.name}</span>}
+          </span>
           </Link>
           <div className="flex items-center gap-1">
             <Link href="/admin/search" className="grid size-10 place-items-center rounded-full text-ink active:bg-canvas" aria-label="Search"><Icon name="search" className="size-[22px]" /></Link>

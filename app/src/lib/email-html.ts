@@ -48,15 +48,17 @@ export function renderEmailHtml(opts: { brand: EmailBrand; company: EmailCompany
   const { brand: b, company: c, subject } = opts;
   const brand = hex(b.brandColor, hex(c.brandColor ?? '', '#0f766e'));
   const btn = hex(b.buttonColor, brand);
-  const bg = hex(b.background, '#f4f7f6');
+  const bg = hex(b.background, '#f3f4f8');
   const font = FONTS[b.font] ?? FONTS.system;
-  const radius = b.buttonShape === 'pill' ? '999px' : b.buttonShape === 'square' ? '0' : '8px';
+  const radius = b.buttonShape === 'pill' ? '999px' : b.buttonShape === 'square' ? '0' : '10px';
   const logo = (b.logoUrl || c.logo || '').trim();
   const fill = (s: string) => s.replace(/\{\{company_name\}\}/g, c.name);
+  const INK = '#1d2433', MUTED = '#667085', LINE = '#e7e9f0';
+  const tint = (hexc: string, a: number) => { const h = hexc.replace('#', ''); const f = h.length === 3 ? h.split('').map((x) => x + x).join('') : h; const n = parseInt(f, 16); const mix = (v: number) => Math.round(v * a + 255 * (1 - a)); return `rgb(${mix((n >> 16) & 255)},${mix((n >> 8) & 255)},${mix(n & 255)})`; };
 
   const button = (url: string, label: string) =>
-    `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 18px"><tr><td style="border-radius:${radius};background:${btn}">` +
-    `<a href="${esc(url)}" style="display:inline-block;padding:12px 22px;font-family:${font};font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:${radius}">${esc(label)}</a></td></tr></table>`;
+    `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 22px"><tr><td style="border-radius:${radius};background:${btn};box-shadow:0 6px 16px -6px ${btn}">` +
+    `<a href="${esc(url)}" style="display:inline-block;padding:15px 30px;font-family:${font};font-size:16px;font-weight:700;letter-spacing:.1px;color:#ffffff;text-decoration:none;border-radius:${radius}">${esc(label)}&nbsp;&nbsp;&rarr;</a></td></tr></table>`;
 
   const blocks: string[] = [];
   for (const raw of opts.body.replace(/\r/g, '').split(/\n{2,}/)) {
@@ -66,24 +68,25 @@ export function renderEmailHtml(opts: { brand: EmailBrand; company: EmailCompany
     if (lines.every((l) => /^[★☆]{5}\s+.+:\s*https?:\/\//.test(l))) {
       blocks.push(`<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:4px 0 16px">${lines.map((l) => {
         const m = l.match(/^([★☆]{5})\s+(.+?):\s*(https?:\/\/\S+)/)!;
-        return `<tr><td style="padding:3px 0"><a href="${esc(m[3])}" style="display:block;padding:10px 14px;border:1px solid #e3e8e7;border-radius:${radius === '0' ? '0' : '8px'};text-decoration:none;font-family:${font};font-size:15px;color:#16211f"><span style="color:#f5a524;letter-spacing:2px">${m[1]}</span>&nbsp;&nbsp;${esc(m[2])}</a></td></tr>`;
+        return `<tr><td style="padding:4px 0"><a href="${esc(m[3])}" style="display:block;padding:12px 16px;border:1px solid ${LINE};border-radius:${radius === '0' ? '0' : '12px'};background:#ffffff;text-decoration:none;font-family:${font};font-size:15px;color:${INK}"><span style="color:#f5a524;letter-spacing:2px">${m[1]}</span>&nbsp;&nbsp;${esc(m[2])}</a></td></tr>`;
       }).join('')}</table>`);
       continue;
     }
     // Booking details ("Date: ...", "Total: ..."): a neat two-column box.
     if (lines.length >= 3 && lines.every((l) => /^[A-Z][A-Za-z &/()'-]{0,24}: .+/.test(l) && !/^[^:]+:\s*https?:\/\/\S+$/.test(l))) {
-      blocks.push(`<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:4px 0 18px;border:1px solid #e3e8e7;border-radius:8px;background:#fafbfb">${lines.map((l, i) => {
+      blocks.push(`<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:6px 0 22px;border:1px solid ${LINE};border-radius:14px;border-collapse:separate;overflow:hidden">${lines.map((l, i) => {
         const at = l.indexOf(': ');
         const k = l.slice(0, at), v = l.slice(at + 2);
         const last = /^total/i.test(k);
-        return `<tr><td style="padding:8px 14px;${i ? 'border-top:1px solid #eef1f0;' : ''}font-family:${font};font-size:14px;color:#5b6866;width:38%;vertical-align:top">${esc(k)}</td>` +
-          `<td style="padding:8px 14px;${i ? 'border-top:1px solid #eef1f0;' : ''}font-family:${font};font-size:14px;color:#16211f;text-align:right;${last ? 'font-weight:700' : ''}">${linkify(v, brand)}</td></tr>`;
+        const cell = `padding:${last ? '14px' : '11px'} 18px;${i ? `border-top:1px solid ${LINE};` : ''}font-family:${font};${last ? `background:${tint(brand, 0.07)};` : ''}`;
+        return `<tr><td style="${cell}font-size:12px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:${MUTED};width:38%;vertical-align:top">${esc(k)}</td>` +
+          `<td style="${cell}font-size:${last ? '18px' : '15px'};color:${last ? brand : INK};text-align:right;font-weight:${last ? '800' : '600'}">${linkify(v, brand)}</td></tr>`;
       }).join('')}</table>`);
       continue;
     }
     // Paragraph, with any "Label: link" or bare-link line turned into a button.
     let para: string[] = [];
-    const flush = () => { if (para.length) blocks.push(`<p style="margin:0 0 16px;font-family:${font};font-size:15px;line-height:1.6;color:#16211f">${para.join('<br>')}</p>`); para = []; };
+    const flush = () => { if (para.length) blocks.push(`<p style="margin:0 0 18px;font-family:${font};font-size:16px;line-height:1.65;color:${INK}">${para.join('<br>')}</p>`); para = []; };
     for (const l of lines) {
       const labelled = l.match(/^(.{2,60}?):\s*(https?:\/\/\S+)$/);
       const bare = l.trim().match(/^(https?:\/\/\S+)$/);
@@ -98,26 +101,28 @@ export function renderEmailHtml(opts: { brand: EmailBrand; company: EmailCompany
     flush();
   }
   const signature = fill(b.signature || '').trim();
-  if (signature) blocks.push(`<p style="margin:8px 0 0;font-family:${font};font-size:15px;line-height:1.6;color:#16211f">${esc(signature).replace(/\n/g, '<br>')}</p>`);
+  if (signature) blocks.push(`<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:10px 0 0"><tr><td style="border-top:1px solid ${LINE};padding-top:18px;font-family:${font};font-size:15px;line-height:1.6;color:${INK}">${esc(signature).replace(/\n/g, '<br>')}</td></tr></table>`);
 
   const preheader = esc(opts.body.replace(/https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim().slice(0, 120));
   const nameText = (color: string) => `<span style="font-family:${font};font-size:20px;font-weight:700;color:${color}">${esc(c.name)}</span>`;
   const logoImg = (align: string) => logo
     ? `<img src="${esc(logo)}" alt="${esc(c.name)}" width="${Math.max(60, Math.min(320, b.logoWidth || 160))}" style="display:${align === 'center' ? 'inline-block' : 'block'};max-width:100%;height:auto;border:0">`
     : nameText(b.header === 'band' ? '#ffffff' : brand);
+  const accent = `<tr><td style="height:5px;line-height:5px;font-size:0;background:${brand};border-radius:16px 16px 0 0">&nbsp;</td></tr>`;
   const header = b.header === 'band'
-    ? `<tr><td style="background:${brand};padding:22px 28px;border-radius:12px 12px 0 0" align="left">${logoImg('left')}</td></tr>`
+    ? `<tr><td style="background:${brand};padding:26px 36px;border-radius:16px 16px 0 0" align="left">${logoImg('left')}</td></tr>`
     : b.header === 'centered'
-      ? `<tr><td style="padding:26px 28px 8px;border-top:4px solid ${brand};border-radius:12px 12px 0 0;background:#ffffff" align="center">${logoImg('center')}</td></tr>`
-      : `<tr><td style="padding:24px 28px 8px;border-top:4px solid ${brand};border-radius:12px 12px 0 0;background:#ffffff" align="left">${logoImg('left')}</td></tr>`;
+      ? `${accent}<tr><td style="padding:30px 36px 6px;background:#ffffff" align="center">${logoImg('center')}</td></tr>`
+      : `${accent}<tr><td style="padding:28px 36px 6px;background:#ffffff" align="left">${logoImg('left')}</td></tr>`;
+  const title = `<h1 style="margin:0 0 18px;font-family:${font};font-size:24px;line-height:1.3;font-weight:800;letter-spacing:-.3px;color:${INK}">${esc(subject)}</h1>`;
 
   const socials = ([['Website', b.website], ['Facebook', b.facebook], ['Instagram', b.instagram], ['Google reviews', b.google]] as const)
     .filter(([, u]) => /^https?:\/\//.test(u.trim()))
-    .map(([l, u]) => `<a href="${esc(u.trim())}" style="color:${brand};text-decoration:none;font-weight:600">${l}</a>`).join('&nbsp;&nbsp;·&nbsp;&nbsp;');
+    .map(([l, u]) => `<a href="${esc(u.trim())}" style="display:inline-block;margin:3px 3px 0;padding:6px 12px;border:1px solid ${LINE};border-radius:999px;background:#ffffff;color:${INK};text-decoration:none;font-weight:600;font-size:12.5px">${l}</a>`).join('');
   const contact = [c.phone, c.email].filter(Boolean).map((x) => esc(x!)).join('&nbsp;&nbsp;·&nbsp;&nbsp;');
-  const small = `font-family:${font};font-size:12.5px;line-height:1.6;color:#6b7775`;
+  const small = `font-family:${font};font-size:12.5px;line-height:1.7;color:${MUTED}`;
   const footer = [
-    `<b style="color:#16211f">${esc(c.name)}</b>`,
+    `<b style="color:${INK};font-size:13.5px">${esc(c.name)}</b>`,
     b.address.trim() ? esc(b.address.trim()).replace(/\n/g, '<br>') : '',
     contact,
     socials,
@@ -127,11 +132,13 @@ export function renderEmailHtml(opts: { brand: EmailBrand; company: EmailCompany
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(subject)}</title></head>` +
     `<body style="margin:0;padding:0;background:${bg};-webkit-text-size-adjust:100%">` +
     `<div style="display:none;max-height:0;overflow:hidden;opacity:0">${preheader}</div>` +
-    `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:${bg}"><tr><td align="center" style="padding:28px 12px">` +
-    `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:600px">` +
+    `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:${bg}"><tr><td align="center" style="padding:32px 12px">` +
+    `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:600px;background:#ffffff;border:1px solid ${LINE};border-radius:16px;border-collapse:separate;box-shadow:0 12px 32px -16px rgba(16,24,40,.18)">` +
     header +
-    `<tr><td style="background:#ffffff;padding:20px 28px 28px;border-radius:0 0 12px 12px">${blocks.join('')}</td></tr>` +
-    `<tr><td align="center" style="padding:20px 16px 8px;${small}">${footer}` +
-    (b.showPoweredBy ? `<div style="margin-top:10px;color:#9aa5a3">Booking by ${esc(b.poweredBy || 'Cleaning Digital')}</div>` : '') +
+    `<tr><td style="background:#ffffff;padding:22px 36px 34px;border-radius:0 0 16px 16px">${title}${blocks.join('')}</td></tr>` +
+    `</table>` +
+    `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:600px">` +
+    `<tr><td align="center" style="padding:24px 20px 8px;${small}">${footer}` +
+    (b.showPoweredBy ? `<div style="margin-top:14px;font-size:11.5px;color:#98a2b3">Booking by ${esc(b.poweredBy || 'Cleaning Digital')}</div>` : '') +
     `</td></tr></table></td></tr></table></body></html>`;
 }

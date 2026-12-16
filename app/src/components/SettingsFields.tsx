@@ -31,17 +31,49 @@ export function ColorField({ name, label, value, hint }: { name: string; label: 
 /** Logo URL with a live preview next to it. */
 export function LogoField({ name, label, value }: { name: string; label: string; value?: string }) {
   const [u, setU] = useState(value ?? '');
+  const [data, setData] = useState('');
+  const [removed, setRemoved] = useState(false);
   const [bad, setBad] = useState(false);
+  const [err, setErr] = useState('');
+  const shown = removed ? '' : data || u;
+  const pick = (file?: File) => {
+    setErr('');
+    if (!file) return;
+    if (!file.type.startsWith('image/')) return setErr('Pick an image file (PNG, JPG or SVG).');
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      // Keep it light: at most 800px wide or 300px tall, transparency kept.
+      const scale = Math.min(1, 800 / img.width, 300 / img.height);
+      const cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(img.width * scale)); cv.height = Math.max(1, Math.round(img.height * scale));
+      cv.getContext('2d')!.drawImage(img, 0, 0, cv.width, cv.height);
+      const d = cv.toDataURL('image/png');
+      URL.revokeObjectURL(url);
+      if (d.length > 700_000) return setErr('That logo is too big. Try a smaller image.');
+      setData(d); setRemoved(false); setBad(false);
+    };
+    img.onerror = () => setErr('Could not read that image.');
+    img.src = url;
+  };
   return (
     <div>
       <span className="label">{label}</span>
-      <div className="flex items-center gap-3">
-        <span className="grid h-11 w-24 shrink-0 place-items-center overflow-hidden rounded-xl border border-dashed border-line bg-[#fafbfd] text-[11px] text-muted">
-          {u && !bad ? <img src={u} alt="" className="max-h-9 max-w-[84px] object-contain" onError={() => setBad(true)} /> : bad ? 'Not found' : 'No logo'}
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="grid h-16 w-40 shrink-0 place-items-center overflow-hidden rounded-xl border border-dashed border-line bg-[#fafbfd] px-2 text-[12px] text-muted">
+          {shown && !bad ? <img src={shown} alt="Your logo" className="max-h-12 max-w-[144px] object-contain" onError={() => setBad(true)} /> : bad ? 'Not found' : 'No logo yet'}
         </span>
-        <input name={name} value={u} onChange={(e) => { setU(e.target.value); setBad(false); }} placeholder="https://yoursite.com/logo.png" className="input" />
+        <label className="btn-ghost btn-sm cursor-pointer">
+          {shown ? 'Change logo' : 'Upload logo'}
+          <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,image/gif" className="sr-only" onChange={(e) => pick(e.target.files?.[0])} />
+        </label>
+        {shown && <button type="button" className="btn-ghost btn-sm" onClick={() => { setRemoved(true); setData(''); setU(''); }}>Remove</button>}
       </div>
-      <span className="mt-1.5 block text-[12.5px] text-muted">Shown on your booking form, customer portal and emails. A wide PNG with a clear background works best.</span>
+      <input type="hidden" name={name} value={removed ? '' : u} />
+      <input type="hidden" name={`${name}Data`} value={removed ? '' : data} />
+      <input type="hidden" name={`${name}Remove`} value={removed ? '1' : ''} />
+      {err && <span className="mt-1.5 block text-[12.5px] text-red-600">{err}</span>}
+      <span className="mt-1.5 block text-[12.5px] text-muted">Shown in your dashboard, booking form, customer portal and emails. A wide PNG with a clear background works best. Press Save to keep it.</span>
     </div>
   );
 }

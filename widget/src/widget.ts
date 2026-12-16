@@ -128,16 +128,19 @@ export class BookingWidget {
     const s = this.s;
     if (s.result && s.result.status === 'confirmed') return this.shell(this.vDone());
     const demo = this.adapter.demo ? '<div class="demo">Demo mode: nothing is saved and no card is charged.</div>' : '';
-    const prog = `<div class="prog" aria-hidden="true">${STEPS.map((_, i) => `<span class="${i <= s.step ? 'on' : ''}"></span>`).join('')}</div>
-      <div class="stepname">Step ${s.step + 1} of ${STEPS.length}: ${STEPS[s.step]}</div>`;
+    const prog = `<nav class="rail" aria-label="Booking steps"><ol>${STEPS.map((name, i) => {
+        const st = i < s.step ? 'r-done' : i === s.step ? 'r-now' : 'r-next';
+        const dot = `<span class="dot">${i < s.step ? icons.check : i + 1}</span><span class="nm">${esc(name)}</span>`;
+        return `<li class="${st}" ${i === s.step ? 'aria-current="step"' : ''}>${i < s.step ? `<button data-act="goto" data-id="${i}" aria-label="Back to ${esc(name)}">${dot}</button>` : `<span class="st">${dot}</span>`}</li>`;
+      }).join('')}</ol><p class="railm"><b>Step ${s.step + 1} of ${STEPS.length}</b> ${esc(STEPS[s.step])}</p></nav>`;
     const views = [() => this.vHome(), () => this.vExtras(), () => this.vWhen(), () => this.vDetails(), () => this.vReview()];
     const { q, preview } = this.currentQuote();
     const canNext = this.canContinue();
     const nextLabel = s.step === 4 ? (s.submitting ? 'Booking...' : 'Book my clean') : 'Continue';
     const nav = `<div class="nav">
-        ${s.step > 0 ? '<button class="btn ghost" data-act="back">Back</button>' : '<span></span>'}
-        ${s.step < 4 ? `<button class="btn next" data-act="next" ${canNext ? '' : 'disabled'}>Continue</button>`
-          : `<button class="btn next" data-act="book" ${this.canBook() && !s.submitting ? '' : 'disabled'}>${nextLabel}</button>`}
+        ${s.step > 0 ? `<button class="btn back" data-act="back">${icons.chevL}Back</button>` : '<span></span>'}
+        ${s.step < 4 ? `<button class="btn next" data-act="next" ${canNext ? '' : 'disabled'}>Continue ${icons.arrowR}</button>`
+          : `<button class="btn next" data-act="book" ${this.canBook() && !s.submitting ? '' : 'disabled'}>${nextLabel} ${icons.arrowR}</button>`}
       </div>`;
     const bar = `<div class="bar">
         <div class="t" aria-live="polite"><small>${preview ? 'From, before tax' : 'Total'} <button class="link" data-act="toggle-sum">${s.sumOpen ? 'Hide' : 'Details'}</button></small>
@@ -165,13 +168,16 @@ export class BookingWidget {
       + extra.map((x) => `<div class="ln ${x.cents > 0 ? 'disc' : ''}"><span>${esc(x.label)}</span><span>${x.cents > 0 ? '-' : '+'}${this.money(Math.abs(x.cents))}</span></div>`).join('');
     const recLoc = q?.recurring && !preview ? (this.locationAdjust(q.recurring.totalCents)?.cents ?? 0) : 0;
     const rec = q?.recurring ? `<div class="rec">Then <b>${this.money(q.recurring.totalCents + recLoc)}</b> ${esc(freq.label.toLowerCase())}${preview ? ', before tax' : ''}</div>` : '';
-    return `<aside class="sum ${s.sumOpen ? 'open' : ''}" aria-label="Price summary">
-      <h4>${esc(svc.name)}${freq.id !== 'once' ? `, ${esc(freq.label.toLowerCase())}` : ''}</h4>
-      <div class="meta">${meta}</div>${lines}
-      <div class="tot"><b>${preview ? 'From, before tax' : 'First visit'}</b><strong>${q ? this.money(this.finalTotal(q.totalCents, preview)) : '...'}</strong></div>${rec}
+    const pol = this.config.policies?.cancellation, payNote = this.config.payment?.note;
+    const trust = (pol || payNote) ? `<ul class="trust">${payNote ? `<li>${icons.lock}<span>${esc(payNote)}</span></li>` : ''}${pol ? `<li>${icons.shield}<span>${esc(pol)}</span></li>` : ''}</ul>` : '';
+    return `<aside class="sum ${s.sumOpen ? 'open' : ''}" aria-label="Price summary"><div class="sumcard">
+      <div class="sumtop"><small>${preview ? 'From, before tax' : 'Your first visit'}</small><strong>${q ? this.money(this.finalTotal(q.totalCents, preview)) : '...'}</strong>${rec}</div>
+      <div class="sumbody"><h4>${esc(svc.name)}${freq.id !== 'once' ? `<span>${esc(freq.label)}</span>` : ''}</h4>
+      <div class="meta">${meta}</div><div class="lines">${lines}</div>
       ${s.referral ? `<div class="rec">Friend's referral code ${esc(s.referral)}${this.growth.refereeDiscountCents ? `: ${this.money(this.growth.refereeDiscountCents, true)} off your first clean` : ''}.</div>` : ''}
       ${s.codeResult?.kind === 'gift' ? `<div class="rec">Gift card ${esc(s.codeResult.code)} (${this.money(s.codeResult.balanceCents ?? 0)}) is used when you're charged.</div>` : ''}
       ${preview ? '<div class="rec">Enter your postal code to see the exact price with tax.</div>' : ''}
+      </div>${trust}</div>
     </aside>`;
   }
 
@@ -184,17 +190,17 @@ export class BookingWidget {
     const services = c.services.map((x) => {
       const from = quote({ ...c, serviceAreas: [{ prefix: '', label: '', taxRateBps: 0 }] }, { ...s.sel, serviceId: x.id, postalCode: 'A1A1A1', bedrooms: h.bedrooms.min, bathrooms: h.bathrooms.min, sqftBandId: h.sqftBands[0].id, homeTypeId: h.homeTypes[0].id, frequencyId: 'once', extras: [], modifiers: [] });
       return `<button class="card" data-act="svc" data-id="${esc(x.id)}" aria-pressed="${s.sel.serviceId === x.id}">
-        <b>${esc(x.name)}</b><small>${esc(x.description ?? '')}</small><span class="price">from ${this.money(from.totalCents, true)}</span></button>`;
+        <span class="radio" aria-hidden="true"></span><b>${esc(x.name)}</b><small>${esc(x.description ?? '')}</small><span class="price">from <em>${this.money(from.totalCents, true)}</em></span></button>`;
     }).join('');
     const beds = s.sel.bedrooms === 0 && h.bedrooms.zeroLabel ? h.bedrooms.zeroLabel : String(s.sel.bedrooms);
-    return `<h2>Get an instant price</h2>
+    return `<h2>Get an instant price</h2><p class="lede">Tell us about your home. Your price updates as you go.</p>
       <label class="f" for="cb-postal">Postal or zip code</label>
       <div class="postal"><input class="inp ${p.status === 'bad' || p.status === 'invalid' ? 'err' : ''}" id="cb-postal" data-field="postal" autocomplete="postal-code" inputmode="text" placeholder="T2P 1J9" value="${esc(p.value)}" maxlength="10">
       <button class="btn ghost" data-act="postal-check">Check</button></div>${status}
-      <h3>What kind of clean?</h3><div class="cards three">${services}</div>
+      <h3>What kind of clean?</h3><div class="cards three svc">${services}</div>
       ${this.vPhoto()}
       <h3>About your home</h3>
-      <div class="seg" role="group" aria-label="Home type">${h.homeTypes.map((t) => `<button class="card" data-act="home" data-id="${esc(t.id)}" aria-pressed="${s.sel.homeTypeId === t.id}"><b>${esc(t.label)}</b></button>`).join('')}</div>
+      <div class="seg" role="group" aria-label="Home type">${h.homeTypes.map((t) => `<button class="card segb" data-act="home" data-id="${esc(t.id)}" aria-pressed="${s.sel.homeTypeId === t.id}"><b>${esc(t.label)}</b></button>`).join('')}</div>
       <div class="row two" style="margin-top:14px">
         <div class="counter"><div class="lab">Bedrooms<small>Count offices and dens too</small></div><div class="ctl">
           <button class="round" data-act="bed" data-d="-1" aria-label="Fewer bedrooms" ${s.sel.bedrooms <= h.bedrooms.min ? 'disabled' : ''}>&minus;</button>
@@ -281,7 +287,7 @@ export class BookingWidget {
     }).join('');
     const mods = c.modifiers.map((m) => `<label class="check"><input type="checkbox" data-field="mod" data-id="${esc(m.id)}" ${s.sel.modifiers.includes(m.id) ? 'checked' : ''}>
       <span><b>${esc(m.label)}</b>${m.hint ? `<small>${esc(m.hint)}</small>` : ''}</span><span class="amt">${m.amount < 0 ? '&minus;' : '+'}${this.money(Math.abs(Math.round(m.amount * 100)), true)}</span></label>`).join('');
-    return `<h2>How often, and any extras?</h2>
+    return `<h2>How often, and any extras?</h2><p class="lede">Pick how often you'd like us, then add anything extra.</p>
       <h3 style="margin-top:0">How often</h3>
       ${oneTimeOnly ? `<p class="hint">${esc(svc.name)} is a one-time service. Switch to a standard clean for recurring visits.</p>` : '<p class="hint">Recurring visits get the discount on every clean. Skip or cancel any time.</p>'}
       <div class="cards two" style="padding-top:6px">${freqs}</div>
@@ -311,10 +317,10 @@ export class BookingWidget {
     const day = days.find((d) => d.date === s.date);
     const wins = day ? `<h3>Arrival time on ${esc(fmtDate(day.date))}</h3><p class="hint">Your cleaner arrives within this window.</p><div class="wins">${day.windows.map((w) => `
       <button class="card win" data-act="win" data-id="${esc(w.id)}" data-wl="${!w.available && !w.spotsLeft && this.growth.waitlist ? 1 : ''}" aria-pressed="${s.windowId === w.id}" ${w.available || (!w.spotsLeft && this.growth.waitlist) ? '' : 'disabled'}>
-      <b>${esc(fmtRange(w.start, w.end))}</b><small class="${w.available && w.spotsLeft === 1 ? 'last' : ''}">${w.available ? (w.spotsLeft === 1 ? 'Last spot' : 'Available') : w.spotsLeft ? 'Too soon to book' : this.growth.waitlist ? 'Full: join waiting list' : 'Fully booked'}</small></button>`).join('')}</div>
+      <b>${icons.clock}${esc(fmtRange(w.start, w.end))}</b><small class="${w.available && w.spotsLeft === 1 ? 'last' : ''}">${w.available ? (w.spotsLeft === 1 ? 'Last spot' : 'Available') : w.spotsLeft ? 'Too soon to book' : this.growth.waitlist ? 'Full: join waiting list' : 'Fully booked'}</small></button>`).join('')}</div>
       ${s.waitlist ? '<p class="notice">This time is full. You are joining the waiting list: we confirm as soon as a spot opens, and you are not charged unless we come.</p>' : ''}`
       : '<p class="hint" style="margin-top:14px">Tap a highlighted day to see arrival times.</p>';
-    return `<h2>Pick a day and arrival time</h2>
+    return `<h2>Pick a day and arrival time</h2><p class="lede">Highlighted days have open times. Tap one to see arrival windows.</p>
       <div class="cal"><div class="cal-h"><button data-act="month" data-d="-1" aria-label="Previous month" ${s.month <= nowMonth ? 'disabled' : ''}>${icons.chevL}</button>
       <b>${esc(monthName)}</b><button data-act="month" data-d="1" aria-label="Next month" ${s.month >= maxMonth ? 'disabled' : ''}>${icons.chevR}</button></div>
       <div class="grid7">${['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d) => `<span class="dow">${d}</span>`).join('')}${cells}</div></div>${wins}`;
@@ -326,7 +332,7 @@ export class BookingWidget {
       <label class="f" for="cb-${id}">${label}</label>
       <input class="inp ${e[id] ? 'err' : ''}" id="cb-${id}" data-field="cu" data-id="${id}" value="${esc(cu[id])}" ${attrs}>
       ${e[id] ? `<p class="err-t">${esc(e[id])}</p>` : ''}</div>`;
-    return `<h2>Where should we come?</h2>
+    return `<h2>Where should we come?</h2><p class="lede">We use these only to confirm and look after your booking.</p>
       <div class="row two">
         ${f('firstName', 'First name', 'autocomplete="given-name"')}${f('lastName', 'Last name', 'autocomplete="family-name"')}
         ${f('email', 'Email', 'type="email" autocomplete="email" inputmode="email"')}${f('phone', 'Mobile phone', 'type="tel" autocomplete="tel" inputmode="tel"')}
@@ -355,7 +361,7 @@ export class BookingWidget {
     const pay = this.adapter.demo ? `${icons.lock}<span><b>Demo mode.</b> The live form shows a secure Stripe card field here. ${esc(c.payment.note ?? '')}</span>`
       : s.payment ? `${icons.lock}<div style="flex:1"><b>Add your card</b><div id="cb-stripe" style="margin-top:10px"></div></div>`
       : `${icons.lock}<span>${esc(c.payment.note ?? 'You can pay after your clean.')}</span>`;
-    return `<h2>Check and book</h2>
+    return `<h2>Check and book</h2><p class="lede">Look everything over. You can edit any part before you book.</p>
       <dl class="rev">
         ${row('Service', `${esc(svc.name)}, ${esc(freq.label.toLowerCase())}`, 1)}
         ${row('Home', `${esc(type.label)}, ${s.sel.bedrooms === 0 ? esc(c.home.bedrooms.zeroLabel ?? '0 bed') : `${s.sel.bedrooms} bed`}, ${s.sel.bathrooms} bath, ${esc(band.label)}`, 0)}

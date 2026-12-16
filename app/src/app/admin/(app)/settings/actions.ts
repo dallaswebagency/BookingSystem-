@@ -1,5 +1,6 @@
 'use server';
 import { revalidatePath } from 'next/cache';
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { eq } from 'drizzle-orm';
 import { getDb, schema } from '@/db';
@@ -58,6 +59,23 @@ export async function saveSettingsAction(fd: FormData) {
       const g = (k: string) => String(fd.get(k) ?? '').trim();
       config.company = { ...config.company, name: g('name') || config.company.name, phone: g('phone'), email: g('email'), timezone: g('timezone') || config.company.timezone,
         currency: (g('currency') || config.company.currency).toUpperCase(), locale: g('locale') || config.company.locale, brandColor: g('brandColor') || undefined, logo: g('logo') || undefined };
+      // An uploaded logo arrives as a small PNG made in the browser. It's stored here and served from /brand/<key>/company-logo,
+      // with a full address so it also loads in the booking form on the company's own website and in emails.
+      const logoData = g('logoData');
+      const dbl = await getDb();
+      if (g('logoRemove') === '1') {
+        await dbl.delete(schema.appKeys).where(eq(schema.appKeys.key, `company-logo:${company.key}`));
+        config.company.logo = undefined;
+      } else if (logoData.startsWith('data:image/')) {
+        const m = logoData.match(/^data:(image\/(?:png|jpeg|webp|gif));base64,(.+)$/);
+        if (!m || m[2].length > 700_000) { error = 'That logo is too big. Use an image under 500 KB.'; break; }
+        const value = { mime: m[1], data: m[2] };
+        await dbl.insert(schema.appKeys).values({ key: `company-logo:${company.key}`, value }).onConflictDoUpdate({ target: schema.appKeys.key, set: { value } });
+        const h = await headers();
+        const host = h.get('x-forwarded-host') || h.get('host') || 'localhost:3000';
+        const base = (process.env.APP_URL || `${h.get('x-forwarded-proto') || (host.startsWith('localhost') ? 'http' : 'https')}://${host}`).replace(/\/$/, '');
+        config.company.logo = `${base}/brand/${company.key}/company-logo?v=${Date.now().toString(36)}`;
+      }
       try { new Intl.NumberFormat(config.company.locale, { style: 'currency', currency: config.company.currency }); Intl.DateTimeFormat('en', { timeZone: config.company.timezone }); }
       catch { error = 'Check the currency code, language and time zone.'; }
       break;
