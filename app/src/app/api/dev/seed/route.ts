@@ -10,12 +10,12 @@ import { json } from '@/lib/api';
 import type { WeeklyHours } from '@/db/schema';
 
 // Demo data for trying the app: GET /api/dev/seed?secret=CRON_SECRET
-// Creates "Sparkle Demo Cleaning" (owner demo@cleanbook.test / demo12345) with providers, customers and bookings.
+// Creates "Maid Green Cleaning" (owner petter@maidgreen.com / demo12345) with providers, customers and bookings.
 export async function GET(req: Request) {
   const url = new URL(req.url);
   if (process.env.NODE_ENV === 'production' && url.searchParams.get('secret') !== process.env.CRON_SECRET) return json({ error: 'unauthorized' }, { status: 401 });
-  if (await companyByKey('sparkle-demo-cleaning')) return json({ ok: true, message: 'Already seeded. Log in as demo@cleanbook.test / demo12345' });
-  const { company } = await createCompany({ companyName: 'Sparkle Demo Cleaning', firstName: 'Dana', lastName: 'Owner', email: 'demo@cleanbook.test', password: 'demo12345', phone: '(403) 555-0100' });
+  if (await companyByKey('maid-green-cleaning')) return json({ ok: true, message: 'Already seeded. Log in as petter@maidgreen.com / demo12345' });
+  const { company } = await createCompany({ companyName: 'Maid Green Cleaning', firstName: 'Petter', lastName: '', email: 'petter@maidgreen.com', password: 'demo12345', phone: '(403) 555-0100' });
   const db = await getDb();
   const pw = await hashPassword('demo12345');
   // Two branches: Calgary at list price, Airdrie & Cochrane 5% higher.
@@ -25,7 +25,7 @@ export async function GET(req: Request) {
   await db.update(schema.companies).set({ settings: { ...settings0, memberships: { enabled: true, plans: [
     { id: 'essential', name: 'Essential', monthly: 19, discountPct: 10, perks: '10% off every clean\nPriority booking' },
     { id: 'premium', name: 'Premium', monthly: 39, discountPct: 20, perks: '20% off every clean\nPriority booking\nFree fridge clean each quarter' },
-  ] }, general: { ...(settings0.general ?? {}), googleReviewUrl: 'https://g.page/r/sparkle-demo/review' } } as never }).where(eq(schema.companies.id, company.id));
+  ] }, general: { ...(settings0.general ?? {}), googleReviewUrl: 'https://g.page/r/maid-green/review' } } as never }).where(eq(schema.companies.id, company.id));
   Object.assign(company, (await db.select().from(schema.companies).where(eq(schema.companies.id, company.id)))[0]);
   const hours = (days: number[]): WeeklyHours => Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [String(d), days.includes(d) ? { start: '08:00', end: '18:00' } : null]));
   const pros = [
@@ -84,11 +84,11 @@ export async function GET(req: Request) {
   }
   const ava = (await db.select().from(schema.users).where(eq(schema.users.email, 'ava.thompson@example.com')))[0];
   if (ava) await db.insert(schema.messages).values([
-    { companyId: company.id, channel: 'sms', template: 'customer_reminder', to: ava.phone, body: 'Reminder from Sparkle Demo Cleaning: we arrive tomorrow, 9:00 AM to 11:00 AM.', status: 'logged', direction: 'out', peer: ava.phone.replace(/\D/g, '').slice(-10), userId: ava.id, createdAt: new Date(Date.now() - 3 * 3600_000) },
+    { companyId: company.id, channel: 'sms', template: 'customer_reminder', to: ava.phone, body: 'Reminder from Maid Green Cleaning: we arrive tomorrow, 9:00 AM to 11:00 AM.', status: 'logged', direction: 'out', peer: ava.phone.replace(/\D/g, '').slice(-10), userId: ava.id, createdAt: new Date(Date.now() - 3 * 3600_000) },
     { companyId: company.id, channel: 'sms', template: 'inbound', to: ava.phone, body: 'Hi! Can the cleaner also do the inside of the fridge this time? And the gate code is 4412.', status: 'sent', direction: 'in', peer: ava.phone.replace(/\D/g, '').slice(-10), userId: ava.id, createdAt: new Date(Date.now() - 2 * 3600_000) },
   ]);
   await createLead(company, { kind: 'abandoned', firstName: 'Harper', lastName: 'Reid', email: 'harper.reid@example.com', phone: '(403) 555-0301', data: { step: 'Date and time', quoteCents: 18900 } }, null);
   await createLead(company, { kind: 'contact', firstName: 'Owen', lastName: 'Price', email: 'owen@example.com', phone: '(403) 555-0302', note: 'Asked for a move-out quote, 3 bed townhouse.' }, null);
   const fresh = (await db.select().from(schema.companies).where(eq(schema.companies.id, company.id)))[0];
-  return json({ ok: true, company: fresh.key, bookings: made, login: 'demo@cleanbook.test / demo12345', providers: 'maria@cleanbook.test / demo12345' });
+  return json({ ok: true, company: fresh.key, bookings: made, login: 'petter@maidgreen.com / demo12345', providers: 'maria@cleanbook.test / demo12345' });
 }

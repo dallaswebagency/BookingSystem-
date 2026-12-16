@@ -38,11 +38,10 @@ export async function savePlansAction(fd: FormData) {
   const plans: Plan[] = ids.map((id, i) => ({
     id: slug(id) || `plan-${i + 1}`, name: String(fd.getAll('name')[i] ?? '').trim() || `Plan ${i + 1}`, price: num(fd.getAll('price')[i]), currency: String(fd.getAll('currency')[i] ?? 'USD').toUpperCase().slice(0, 3) || 'USD',
     blurb: String(fd.getAll('blurb')[i] ?? '').trim(), active: fd.getAll('active').map(String).includes(id),
-    maxProviders: num(fd.getAll('maxProviders')[i]), maxBookingsMonth: num(fd.getAll('maxBookingsMonth')[i]), maxLocations: num(fd.getAll('maxLocations')[i]),
     sms: fd.getAll('sms').map(String).includes(id), ai: fd.getAll('ai').map(String).includes(id), removeBranding: fd.getAll('removeBranding').map(String).includes(id), calendar: true,
   })).filter((x) => x.name);
   const newId = slug(String(fd.get('newId') ?? ''));
-  if (newId && !plans.some((x) => x.id === newId)) plans.push({ id: newId, name: String(fd.get('newName') || newId), price: num(fd.get('newPrice')), currency: plans[0]?.currency ?? 'USD', blurb: '', active: false, maxProviders: 5, maxBookingsMonth: 0, maxLocations: 1, sms: false, ai: false, removeBranding: false, calendar: true });
+  if (newId && !plans.some((x) => x.id === newId)) plans.push({ id: newId, name: String(fd.get('newName') || newId), price: num(fd.get('newPrice')), currency: plans[0]?.currency ?? 'USD', blurb: '', active: false, sms: false, ai: false, removeBranding: false, calendar: true });
   const trialPlan = plans.some((x) => x.id === String(fd.get('trialPlan'))) ? String(fd.get('trialPlan')) : plans[0]?.id ?? 'pro';
   await savePlatformSettings({ ...p, plans, trialDays: Math.max(0, num(fd.get('trialDays'), p.trialDays)), graceDays: Math.max(0, num(fd.get('graceDays'), p.graceDays)), trialPlan, supportEmail: String(fd.get('supportEmail') ?? p.supportEmail).trim() });
   await audit(sa, 'Changed plans and trial settings');

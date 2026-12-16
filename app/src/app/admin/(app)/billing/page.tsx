@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { desc, eq } from 'drizzle-orm';
 import { getDb, schema } from '@/db';
 import { requireAdmin } from '@/lib/auth';
-import { companyPlan, platformSettings, trialDaysLeft, usage } from '@/lib/platform';
+import { companyPlan, platformSettings, trialDaysLeft, usage, planFeatures } from '@/lib/platform';
 import { platformStripe } from '@/lib/billing';
 import { brandForCompany } from '@/lib/brand';
 import { PageHeader, Flash } from '@/components/ui';
@@ -16,15 +16,7 @@ const STATUS: Record<string, [string, string]> = {
   cancelled: ['Cancelled', 'bg-zinc-100 text-zinc-600'], expired: ['Trial ended', 'bg-red-50 text-red-700'], comped: ['Free account', 'bg-emerald-50 text-emerald-700'],
 };
 
-function Meter({ label, used, max }: { label: string; used: number; max: number }) {
-  const pct = max ? Math.min(100, Math.round((used / max) * 100)) : 0;
-  return (
-    <div>
-      <div className="flex justify-between text-[13.5px]"><span>{label}</span><span className="text-muted">{used}{max ? ` of ${max}` : ' (unlimited)'}</span></div>
-      {max > 0 && <div className="mt-1 h-2 overflow-hidden rounded-full bg-canvas"><div className={`h-full rounded-full ${pct >= 100 ? 'bg-pink-600' : 'bg-brand-600'}`} style={{ width: `${pct}%` }} /></div>}
-    </div>
-  );
-}
+const Check = () => <svg viewBox="0 0 20 20" className="mt-0.5 size-[18px] shrink-0 text-brand-600" fill="currentColor" aria-hidden="true"><path fillRule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.6l7.3-7.3a1 1 0 0 1 1.4 0Z" clipRule="evenodd" /></svg>;
 
 export default async function Billing({ searchParams }: { searchParams: SP }) {
   const { company, user } = await requireAdmin({ allowPaused: true });
@@ -47,9 +39,12 @@ export default async function Billing({ searchParams }: { searchParams: SP }) {
           <div className="flex flex-wrap items-center gap-2"><h2 className="text-[16px] font-semibold">{plan.label}</h2><span className={`pill ${cls}`}>{label}</span></div>
           {company.billingStatus === 'trialing' && <p className="text-muted">{trialDaysLeft(company) > 0 ? `${trialDaysLeft(company)} days left in your free trial.` : 'Your free trial has ended.'} You can pick a plan any time; you won&apos;t lose anything you set up.</p>}
           {company.billingStatus === 'active' && company.currentPeriodEnd && <p className="text-muted">Paid until {company.currentPeriodEnd.toLocaleDateString()}.</p>}
-          <Meter label="Active cleaners" used={u.providers} max={plan.maxProviders} />
-          <Meter label="Bookings this month" used={u.bookingsMonth} max={plan.maxBookingsMonth} />
-          <Meter label="Locations" used={Math.max(1, u.locations)} max={plan.maxLocations} />
+          <div className="grid grid-cols-3 gap-3">
+            {[['Active cleaners', u.providers], ['Bookings this month', u.bookingsMonth], ['Locations', Math.max(1, u.locations)]].map(([l, v]) => (
+              <div key={l} className="rounded-xl bg-canvas px-3.5 py-3"><div className="text-[12px] font-semibold uppercase tracking-[0.05em] text-muted">{l}</div><div className="mt-1 text-[22px] font-extrabold">{v}</div></div>
+            ))}
+          </div>
+          <p className="text-[13.5px] text-muted">No limits on cleaners, bookings or locations on any plan.</p>
           {owner && company.stripeCustomerId && stripe && <form action={manageCardAction}><button className="btn-ghost">Change card or download receipts</button></form>}
         </section>
         <section className="card h-fit p-5">
@@ -59,17 +54,16 @@ export default async function Billing({ searchParams }: { searchParams: SP }) {
       </div>
 
       <h2 className="mb-3 mt-7 text-[18px] font-semibold">Plans</h2>
-      <div className="grid gap-4 md:grid-cols-3">
-        {p.plans.filter((x) => x.active).map((x) => {
+      <div className="grid max-w-4xl gap-4 md:grid-cols-2">
+        {p.plans.filter((x) => x.active).map((x, i) => {
           const current = company.billingStatus !== 'trialing' && company.billingStatus !== 'comped' && company.plan === x.id && ['active', 'past_due'].includes(company.billingStatus);
-          const lines = [x.maxProviders ? `Up to ${x.maxProviders} cleaners` : 'Unlimited cleaners', x.maxBookingsMonth ? `${x.maxBookingsMonth} bookings a month` : 'Unlimited bookings', x.maxLocations ? `${x.maxLocations} location${x.maxLocations === 1 ? '' : 's'}` : 'Unlimited locations',
-            x.sms ? 'Text messages and two-way inbox' : '', x.ai ? 'AI price from photos' : '', x.removeBranding ? `Remove "Booking by ${brand.name}"` : ''].filter(Boolean);
+          const lines = planFeatures(x, brand.name, i === 0);
           return (
             <div key={x.id} className={`card flex flex-col p-5 ${current ? 'border-brand-600 ring-1 ring-brand-600' : ''}`}>
               <div className="flex items-baseline justify-between"><h3 className="text-[17px] font-semibold">{x.name}</h3>{current && <span className="pill bg-brand-50 text-brand-700">Your plan</span>}</div>
               <div className="mt-1"><span className="text-[28px] font-bold">{money(x.price, x.currency)}</span><span className="text-muted"> / month</span></div>
               <p className="mt-1 text-[13.5px] text-muted">{x.blurb}</p>
-              <ul className="mt-3 flex-1 space-y-1.5 text-[14px]">{lines.map((l) => <li key={l} className="flex gap-2"><span className="text-brand-600">✓</span>{l}</li>)}</ul>
+              <ul className="mt-4 flex-1 space-y-2 text-[14px]">{lines.map((l) => <li key={l} className="flex gap-2"><Check />{l}</li>)}</ul>
               {owner && !current && <form action={choosePlanAction} className="mt-4"><input type="hidden" name="plan" value={x.id} /><button className="btn-primary w-full">{company.billingStatus === 'active' ? `Switch to ${x.name}` : `Choose ${x.name}`}</button></form>}
               {!owner && <p className="mt-4 text-[13px] text-muted">Only the account owner can change the plan.</p>}
             </div>

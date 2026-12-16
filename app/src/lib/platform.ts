@@ -6,11 +6,9 @@ import type { BillingStatus, Company } from '@/db/schema';
 // CleanBook as a paid product: the plans companies subscribe to, their free trial, what each plan allows,
 // and the billing state machine. Plans are edited by the platform admin and stored in app_keys.
 
+/** A paid plan. Plans differ by features only: every plan has unlimited cleaners, bookings and locations. */
 export interface Plan {
   id: string; name: string; price: number; currency: string; blurb: string; active: boolean;
-  maxProviders: number; // 0 = unlimited
-  maxBookingsMonth: number; // 0 = unlimited (soft limit: bookings are never refused, the owner is asked to upgrade)
-  maxLocations: number; // 0 = unlimited; 1 = only the main location
   sms: boolean; ai: boolean; removeBranding: boolean; calendar: boolean;
 }
 export interface PlatformSettings { plans: Plan[]; trialDays: number; graceDays: number; trialPlan: string; supportEmail: string }
@@ -18,9 +16,8 @@ export interface PlatformSettings { plans: Plan[]; trialDays: number; graceDays:
 export const DEFAULT_PLATFORM: PlatformSettings = {
   trialDays: 14, graceDays: 7, trialPlan: 'pro', supportEmail: 'dv@dallaswebagency.us',
   plans: [
-    { id: 'starter', name: 'Starter', price: 49, currency: 'USD', blurb: 'For owner-operators and small teams.', active: true, maxProviders: 3, maxBookingsMonth: 150, maxLocations: 1, sms: false, ai: false, removeBranding: false, calendar: true },
-    { id: 'pro', name: 'Pro', price: 99, currency: 'USD', blurb: 'For growing cleaning companies.', active: true, maxProviders: 15, maxBookingsMonth: 0, maxLocations: 3, sms: true, ai: true, removeBranding: true, calendar: true },
-    { id: 'agency', name: 'Agency', price: 199, currency: 'USD', blurb: 'Unlimited everything, for multi-location brands.', active: true, maxProviders: 0, maxBookingsMonth: 0, maxLocations: 0, sms: true, ai: true, removeBranding: true, calendar: true },
+    { id: 'starter', name: 'Starter', price: 49, currency: 'USD', blurb: 'Everything you need to take bookings and run your team.', active: true, sms: false, ai: false, removeBranding: false, calendar: true },
+    { id: 'pro', name: 'Pro', price: 99, currency: 'USD', blurb: 'Texting, AI quotes and your own branding, for growing companies.', active: true, sms: true, ai: true, removeBranding: true, calendar: true },
   ],
 };
 
@@ -31,6 +28,8 @@ export async function platformSettings(): Promise<PlatformSettings> {
   const [row] = await db.select().from(schema.appKeys).where(eq(schema.appKeys.key, 'platform'));
   let value = DEFAULT_PLATFORM;
   try { if (row?.value?.json) value = { ...DEFAULT_PLATFORM, ...JSON.parse(row.value.json) }; } catch { /* keep defaults */ }
+  // Older saved settings had a third "Agency" plan and cleaner/booking/location limits: keep only the plans in use, without limits.
+  value = { ...value, plans: value.plans.filter((x) => x.id !== 'agency' || !value.plans.some((y) => y.id === 'pro')).map(({ id, name, price, currency, blurb, active, sms, ai, removeBranding, calendar }) => ({ id, name, price, currency, blurb, active, sms, ai, removeBranding, calendar })) };
   cache = { at: Date.now(), value };
   return value;
 }
@@ -51,7 +50,17 @@ export async function companyPlan(company: Company): Promise<Plan & { label: str
   const plan = planById(p, id) ?? planById(p, p.trialPlan) ?? p.plans[0];
   return { ...plan, label: company.billingStatus === 'trialing' ? `Free trial (${plan.name} features)` : plan.name };
 }
-const unlimited = (p: PlatformSettings): Plan => ({ ...(p.plans[p.plans.length - 1] ?? DEFAULT_PLATFORM.plans[2]), id: 'comped', name: 'Comped', price: 0, maxProviders: 0, maxBookingsMonth: 0, maxLocations: 0, sms: true, ai: true, removeBranding: true, calendar: true });
+const unlimited = (p: PlatformSettings): Plan => ({ ...(p.plans[p.plans.length - 1] ?? DEFAULT_PLATFORM.plans[1]), id: 'comped', name: 'Comped', price: 0, sms: true, ai: true, removeBranding: true, calendar: true });
+
+/** What a plan includes, for the pricing cards on the home page and Billing. */
+export function planFeatures(p: Plan, brand: string, isFirst: boolean): string[] {
+  return [
+    ...(isFirst ? ['Unlimited cleaners and bookings', 'Booking form, calendar and cleaner app', 'Card payments and invoices', 'Reviews, referrals and gift cards'] : ['Everything in Starter']),
+    ...(p.sms ? ['Text messages and two-way inbox'] : []),
+    ...(p.ai ? ['AI price from photos'] : []),
+    ...(p.removeBranding ? [`Remove "Booking by ${brand}"`] : []),
+  ];
+}
 
 export const trialDaysLeft = (c: Company) => (c.trialEndsAt ? Math.ceil((c.trialEndsAt.getTime() - Date.now()) / 86400_000) : 0);
 
@@ -62,14 +71,6 @@ export async function usage(company: Company) {
   const [book] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.bookings).where(and(eq(schema.bookings.companyId, company.id), ne(schema.bookings.status, 'draft'), gte(schema.bookings.createdAt, monthStart)));
   const [loc] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.locations).where(and(eq(schema.locations.companyId, company.id), eq(schema.locations.active, true)));
   return { providers: prov.n, bookingsMonth: book.n, locations: loc.n };
-}
-
-/** Throws a friendly error when adding one more provider would go over the plan. */
-export async function assertCanAddProvider(company: Company) {
-  const plan = await companyPlan(company);
-  if (!plan.maxProviders) return;
-  const u = await usage(company);
-  if (u.providers >= plan.maxProviders) throw Object.assign(new Error(`Your ${plan.name} plan includes ${plan.maxProviders} active cleaners. Upgrade in Settings > Billing to add more.`), { code: 'plan_limit' });
 }
 
 export async function featureOn(company: Company, f: 'sms' | 'ai' | 'removeBranding' | 'calendar') {
@@ -90,11 +91,6 @@ export async function billingBanner(company: Company): Promise<{ tone: 'info' | 
     ? 'Your last plan payment did not go through. Update your card to avoid a pause.'
     : 'Your plan payment is overdue. Pay now to avoid a pause.' };
   if (s === 'expired' || s === 'cancelled') return { tone: 'bad', text: 'Your plan is not active. Pick a plan to keep your account.' };
-  const plan = await companyPlan(company);
-  if (plan.maxBookingsMonth) {
-    const u = await usage(company);
-    if (u.bookingsMonth >= plan.maxBookingsMonth) return { tone: 'warn', text: `You've had ${u.bookingsMonth} bookings this month, over the ${plan.maxBookingsMonth} in your ${plan.name} plan. Bookings still come in. Please upgrade.` };
-  }
   return null;
 }
 

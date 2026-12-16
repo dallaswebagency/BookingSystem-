@@ -22,7 +22,7 @@ cd widget && npm install && npm run build   # the form script the app serves
 cd ../app && npm install
 cp .env.example .env.local                  # APP_URL, CRON_SECRET, optional DATABASE_URL and SMTP_URL
 npm run dev                                 # http://localhost:3000
-curl localhost:3000/api/dev/seed            # demo company: demo@cleanbook.test / demo12345, provider maria@cleanbook.test / demo12345
+curl localhost:3000/api/dev/seed            # demo company Maid Green Cleaning: petter@maidgreen.com / demo12345, provider maria@cleanbook.test / demo12345
 ```
 
 No database setup is needed to try it: without `DATABASE_URL` it uses an embedded Postgres in `app/data`. Use real Postgres in production and call `/api/cron` every 15 minutes (reminders, card holds, recurring visits, lead follow-ups).

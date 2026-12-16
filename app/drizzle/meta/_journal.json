@@ -43,6 +43,13 @@
       "when": 1797424178740,
       "tag": "0005_saas",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797500000000,
+      "tag": "0006_demo_maid_green",
+      "breakpoints": true
     }
   ]
 }

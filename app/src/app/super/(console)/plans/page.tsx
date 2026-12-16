@@ -18,18 +18,13 @@ export default async function Plans({ searchParams }: { searchParams: SP }) {
       <Flash msg={one(sp.msg) || undefined} error={one(sp.error) || undefined} />
       <PageHeader title="Plans and trial" sub="What companies pay for Cleaning Digital and what each plan includes. 0 means unlimited." />
       <form action={savePlansAction} className="space-y-5">
-        <div className="grid gap-4 lg:grid-cols-3">
+        <div className="grid max-w-4xl gap-4 md:grid-cols-2">
           {p.plans.map((x) => (
             <div key={x.id} className="card space-y-3 p-5">
               <input type="hidden" name="id" value={x.id} />
               <div className="flex items-center justify-between"><input name="name" defaultValue={x.name} className="input max-w-[60%] text-[16px] font-semibold" /><label className="flex items-center gap-1.5 text-[13.5px]"><input type="checkbox" name="active" value={x.id} defaultChecked={x.active} /> On sale</label></div>
               <div className="grid grid-cols-[1fr_90px] gap-2"><label><span className="label">Price per month</span><input name="price" type="number" step="0.01" defaultValue={x.price} className={n} /></label><label><span className="label">Currency</span><input name="currency" defaultValue={x.currency} className={n} /></label></div>
               <label className="block"><span className="label">Short description</span><input name="blurb" defaultValue={x.blurb} className={n} /></label>
-              <div className="grid grid-cols-3 gap-2">
-                <label><span className="label">Cleaners</span><input name="maxProviders" type="number" defaultValue={x.maxProviders} className={n} /></label>
-                <label><span className="label">Bookings/mo</span><input name="maxBookingsMonth" type="number" defaultValue={x.maxBookingsMonth} className={n} /></label>
-                <label><span className="label">Locations</span><input name="maxLocations" type="number" defaultValue={x.maxLocations} className={n} /></label>
-              </div>
               <div className="space-y-1.5 text-[14px]">
                 <label className="flex items-center gap-2"><input type="checkbox" name="sms" value={x.id} defaultChecked={x.sms} /> Text messages and inbox</label>
                 <label className="flex items-center gap-2"><input type="checkbox" name="ai" value={x.id} defaultChecked={x.ai} /> AI price from photos</label>

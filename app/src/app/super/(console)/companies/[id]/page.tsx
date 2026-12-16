@@ -67,7 +67,7 @@ export default async function SuperCompany({ params, searchParams }: { params: P
         </section>
         <section className="card space-y-4 p-5 lg:col-span-2">
           <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-[16px] font-semibold">Plan and billing</h2><span className="pill bg-canvas text-ink">{statusLabel[company.billingStatus] ?? company.billingStatus}</span></div>
-          <p className="text-muted">Using: {plan.label}. {u.providers} active cleaners{plan.maxProviders ? ` of ${plan.maxProviders}` : ''}, {u.bookingsMonth} bookings this month{plan.maxBookingsMonth ? ` of ${plan.maxBookingsMonth}` : ''}.{company.stripeSubscriptionId ? ' Paying by card through Stripe.' : ''}</p>
+          <p className="text-muted">Using: {plan.label}. {u.providers} active cleaners, {u.bookingsMonth} bookings this month.{company.stripeSubscriptionId ? ' Paying by card through Stripe.' : ''}</p>
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
             <form action={changePlanAction} className="space-y-2 rounded-xl border border-line p-3"><input type="hidden" name="id" value={id} /><span className="label">Plan</span>
               <select name="plan" defaultValue={company.plan} className="input">{p.plans.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.price} {x.currency})</option>)}</select><button className="btn-ghost btn-sm">Set plan</button></form>

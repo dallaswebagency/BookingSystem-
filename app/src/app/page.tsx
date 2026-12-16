@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { CSSProperties } from 'react';
 import type { Metadata } from 'next';
 import { brandForHost } from '@/lib/brand';
-import { platformSettings, type Plan } from '@/lib/platform';
+import { platformSettings, planFeatures } from '@/lib/platform';
 import { Icon, type IconName } from '@/components/Icon';
 
 // The public home page. Prices come straight from the platform Plans editor, and on an agency's
@@ -17,16 +17,6 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const money = (n: number, cur: string) => new Intl.NumberFormat('en-US', { style: 'currency', currency: cur || 'USD', maximumFractionDigits: 0 }).format(n);
 
-function planLines(p: Plan, brand: string) {
-  return [
-    p.maxProviders ? `Up to ${p.maxProviders} cleaners` : 'Unlimited cleaners',
-    p.maxBookingsMonth ? `${p.maxBookingsMonth} bookings a month` : 'Unlimited bookings',
-    p.maxLocations ? `${p.maxLocations} location${p.maxLocations === 1 ? '' : 's'}` : 'Unlimited locations',
-    ...(p.sms ? ['Text messages and two-way inbox'] : []),
-    ...(p.ai ? ['AI price from photos'] : []),
-    ...(p.removeBranding ? [`Remove "Booking by ${brand}"`] : []),
-  ];
-}
 
 const DAY: { time: string; title: string; text: string; icon: IconName }[] = [
   { time: '9:42 PM', title: 'A new booking comes in', text: 'A customer picks a clean on your website, sees the exact price, chooses a time and saves a card. You were asleep.', icon: 'globe' },
@@ -55,7 +45,7 @@ export default async function Home() {
     [`What happens when the ${p.trialDays} days are up?`, `Choose a plan and nothing changes. If you don't, you get ${p.graceDays} extra days, then the account pauses. Your data stays safe and comes back as soon as you pick a plan.`],
     ['Can I put the booking form on my own website?', 'Yes. Copy one line of code into WordPress, Wix, Squarespace, Webflow or any other site, or share your booking link on Facebook and Google.'],
     [`Does ${b.name} take a cut of my payments?`, `No. Customer payments go straight to your own Stripe account. ${b.name} only charges the monthly plan.`],
-    ['What if I go over my plan limit?', 'Bookings are never turned away. You will see a note in your dashboard asking you to move up a plan.'],
+    ['Is there a limit on cleaners or bookings?', 'No. Every plan has unlimited cleaners, bookings and locations. Plans only differ in features like texting and AI quotes.'],
     ['Do my cleaners need to download an app?', 'No app store needed. Cleaners open a link on their phone and add it to the home screen. It works offline and sends a notification for new jobs.'],
     ['Can I bring my customers over?', 'Yes. Import them from a spreadsheet, or ask us and we will help you move.'],
     ['Can I leave whenever I want?', 'Yes. There is no contract, and you can download a full backup of your customers and bookings any time.'],
@@ -186,11 +176,11 @@ export default async function Home() {
         <div className="mx-auto max-w-6xl px-5">
           <div className="text-center">
             <h2 className="text-[32px] font-semibold leading-tight tracking-tight sm:text-[40px]">Simple monthly plans</h2>
-            <p className="mx-auto mt-4 max-w-xl text-[17px] text-muted">Every plan includes the booking form, cleaner app, customer portal and card payments. Start with {p.trialDays} days free.</p>
+            <p className="mx-auto mt-4 max-w-xl text-[17px] text-muted">Two plans, no limits on cleaners, bookings or locations. Start with {p.trialDays} days free.</p>
           </div>
-          <div className={`mx-auto mt-12 grid max-w-5xl gap-5 ${plans.length >= 3 ? 'lg:grid-cols-3' : 'md:grid-cols-2'}`}>
+          <div className={`mx-auto mt-12 grid gap-5 ${plans.length >= 3 ? 'max-w-5xl lg:grid-cols-3' : 'max-w-4xl md:grid-cols-2'}`}>
             {plans.map((x) => {
-              const hot = x.id === 'pro';
+              const hot = x.id === 'pro' || (plans.length > 1 && plans.indexOf(x) === plans.length - 1 && !plans.some((y) => y.id === 'pro'));
               return (
                 <div key={x.id} className={`relative flex flex-col rounded-2xl border bg-white p-7 ${hot ? 'border-[var(--b)] shadow-[0_20px_50px_-25px_color-mix(in_srgb,var(--b)_60%,transparent)] ring-1 ring-[var(--b)]' : 'border-line'}`}>
                   {hot && <span className="pill absolute -top-3 left-7 bg-[var(--b)] text-white">Most popular</span>}
@@ -198,17 +188,17 @@ export default async function Home() {
                   <p className="mt-1 min-h-[44px] text-[14.5px] text-muted">{x.blurb}</p>
                   <p className="mt-4"><span className="text-[44px] font-semibold tracking-tight">{money(x.price, x.currency)}</span><span className="text-muted"> / month</span></p>
                   <ul className="mt-6 flex-1 space-y-3 text-[15px]">
-                    {planLines(x, b.name).map((l) => <li key={l} className="flex gap-2.5"><svg viewBox="0 0 20 20" className="mt-0.5 size-5 shrink-0 text-[var(--b)]" fill="currentColor" aria-hidden="true"><path fillRule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.6l7.3-7.3a1 1 0 0 1 1.4 0Z" clipRule="evenodd" /></svg>{l}</li>)}
+                    {planFeatures(x, b.name, plans.indexOf(x) === 0).map((l) => <li key={l} className="flex gap-2.5"><svg viewBox="0 0 20 20" className="mt-0.5 size-5 shrink-0 text-[var(--b)]" fill="currentColor" aria-hidden="true"><path fillRule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.6l7.3-7.3a1 1 0 0 1 1.4 0Z" clipRule="evenodd" /></svg>{l}</li>)}
                   </ul>
                   <Link href="/admin/signup" className={`btn mt-8 py-3 text-[15px] ${hot ? 'bg-[var(--b)] text-white hover:brightness-110' : 'border border-line bg-white hover:bg-canvas'}`}>Start free trial</Link>
                 </div>
               );
             })}
           </div>
-          <div className="mx-auto mt-10 max-w-5xl rounded-2xl border border-line bg-white p-7">
+          <div className="mx-auto mt-10 max-w-4xl rounded-2xl border border-line bg-white p-7">
             <h3 className="text-[16px] font-semibold">Included in every plan</h3>
             <ul className="mt-4 grid gap-x-6 gap-y-2.5 text-[14.5px] text-muted sm:grid-cols-2 lg:grid-cols-3">
-              {['Booking form for your website', 'Calendar and dispatch', 'Cleaner phone app', 'Customer portal', 'Card payments and invoices', 'Recurring plans', 'Checklists for every job', 'Emails in your brand', 'Reviews and referrals', 'Gift cards and discount codes', 'Google Calendar sync', 'Full data export'].map((t) => <li key={t} className="flex gap-2"><span className="mt-[7px] size-1.5 shrink-0 rounded-full bg-[var(--b)]" />{t}</li>)}
+              {['Unlimited cleaners and bookings', 'Unlimited locations', 'Booking form for your website', 'Calendar and dispatch', 'Cleaner phone app', 'Customer portal', 'Card payments and invoices', 'Recurring plans', 'Checklists for every job', 'Emails in your brand', 'Reviews and referrals', 'Gift cards and discount codes', 'Google Calendar sync', 'Full data export'].map((t) => <li key={t} className="flex gap-2"><span className="mt-[7px] size-1.5 shrink-0 rounded-full bg-[var(--b)]" />{t}</li>)}
             </ul>
             <p className="mt-5 border-t border-line pt-4 text-[13.5px] text-muted">Prices in {plans[0]?.currency || 'USD'}, billed monthly. No setup fee, no contract, and no cut of your customer payments.</p>
           </div>

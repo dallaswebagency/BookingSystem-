@@ -175,8 +175,6 @@ export async function saveSettingsAction(fd: FormData) {
     }
     case 'locations': {
       const rows = parse<{ id?: string; name: string; prefixes: string; pct: number; phone: string; email: string; address: string; active: boolean }>(fd, 'locations').filter((r) => r.name?.trim());
-      const plan = await companyPlan(company);
-      if (plan.maxLocations && rows.filter((r) => r.active !== false).length > plan.maxLocations) { error = `Your ${plan.name} plan includes ${plan.maxLocations} location${plan.maxLocations === 1 ? '' : 's'}. Upgrade in Settings > Billing to add more.`; break; }
       const db = await getDb();
       const existing = await db.select().from(schema.locations).where(eq(schema.locations.companyId, company.id));
       const keep = new Set<number>();
