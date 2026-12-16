@@ -11,10 +11,28 @@ import { listLocations, adminLocationId } from '@/lib/locations';
 import { switchLocationAction } from './feature-actions';
 import { logoutAction } from '@/app/account-actions';
 import { exitCompanyAction } from '@/app/super/actions';
+import { billingBanner } from '@/lib/platform';
+import { announcementsFor, openTicketsForCompany } from '@/lib/announcements';
+import { brandForCompany } from '@/lib/brand';
+import { Announcements } from '@/components/Announcements';
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
-  const { user, company, superAdminId } = await requireAdmin();
-  const [unassigned, openLeads, unread, locations, locId] = await Promise.all([unassignedCount(company.id), openLeadCount(company.id), unreadTexts(company.id), listLocations(company.id, true), adminLocationId(user)]);
+  const { user, company, superAdminId } = await requireAdmin({ allowPaused: true });
+  // Paused for an unpaid plan: a plain screen with only the billing page, so the owner can pay and carry on.
+  if (company.status === 'suspended' && !superAdminId) {
+    const brand = await brandForCompany(company);
+    return (
+      <div className="min-h-screen bg-canvas">
+        <header className="flex items-center justify-between border-b border-line bg-white px-4 py-3 lg:px-8">
+          <span className="text-[18px] font-bold" style={{ color: brand.color }}>{brand.logoUrl ? <img src={brand.logoUrl} alt={brand.name} className="h-7 w-auto" /> : brand.name}</span>
+          <form action={logoutAction}><input type="hidden" name="area" value="admin" /><button className="btn-ghost">Log out</button></form>
+        </header>
+        <main className="mx-auto max-w-5xl px-4 py-6 lg:px-8">{children}</main>
+      </div>
+    );
+  }
+  const [unassigned, openLeads, unread, locations, locId, banner, news, replies, brand] = await Promise.all([unassignedCount(company.id), openLeadCount(company.id), unreadTexts(company.id), listLocations(company.id, true), adminLocationId(user), billingBanner(company), announcementsFor(company), openTicketsForCompany(company.id), brandForCompany(company)]);
+  const helpBadge = replies.length;
   const S = ({ children: c }: { children: React.ReactNode }) => <div className="mb-1 mt-4 px-3 text-[11px] font-semibold uppercase tracking-wider text-muted">{c}</div>;
   return (
     <>
@@ -27,7 +45,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     )}
     <div className="flex min-h-screen">
       <aside className="sticky top-0 hidden h-screen w-60 shrink-0 overflow-y-auto border-r border-line bg-white px-3 py-4 lg:block">
-        <Link href="/admin" className="mb-4 block px-3 text-[18px] font-bold text-brand-700">CleanBook</Link>
+        <Link href="/admin" className="mb-4 flex items-center gap-2 px-3 text-[18px] font-bold" style={{ color: brand.color }}>{brand.logoUrl ? <img src={brand.logoUrl} alt={brand.name} className="h-7 w-auto" /> : brand.name}</Link>
         <Link href="/admin/bookings/new" className="btn-primary mb-3 w-full">Add booking</Link>
         <Suspense>
           <nav className="space-y-0.5">
@@ -53,6 +71,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             <NavLink href="/admin/reviews">Ratings</NavLink>
             <NavLink href="/admin/logs">Logs</NavLink>
             <NavLink href="/admin/settings">Settings</NavLink>
+            <S>Account</S>
+            <NavLink href="/admin/billing">Billing</NavLink>
+            <NavLink href="/admin/help" badge={helpBadge}>Help</NavLink>
           </nav>
         </Suspense>
       </aside>
@@ -80,7 +101,15 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             <form action={logoutAction}><input type="hidden" name="area" value="admin" /><button className="btn-ghost btn-sm">Log out</button></form>
           </div>
         </header>
-        <main className="px-4 pb-[calc(96px+env(safe-area-inset-bottom))] pt-4 lg:px-8 lg:py-6">{children}</main>
+        <main className="px-4 pb-[calc(96px+env(safe-area-inset-bottom))] pt-4 lg:px-8 lg:py-6">
+          {banner && (
+            <Link href="/admin/billing" className={`mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-2.5 text-[14px] ${banner.tone === 'bad' ? 'border-red-200 bg-red-50 text-red-800' : banner.tone === 'warn' ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-sky-200 bg-sky-50 text-sky-900'}`}>
+              <span>{banner.text}</span><span className="font-semibold underline">{company.billingStatus === 'trialing' && banner.tone === 'info' ? 'See plans' : 'Pick a plan'}</span>
+            </Link>
+          )}
+          <Announcements items={news.map((a) => ({ id: a.id, title: a.title, body: a.body, level: a.level, linkUrl: a.linkUrl, linkLabel: a.linkLabel }))} />
+          {children}
+        </main>
       </div>
       <Suspense>
         <TableLabels />
@@ -128,10 +157,12 @@ export default async function AdminLayout({ children }: { children: React.ReactN
               <SheetLink href="/admin/reviews" icon="star" label="Ratings" />
               <SheetLink href="/admin/logs" icon="list" label="Logs" />
               <SheetLink href="/admin/settings" icon="settings" label="Settings" />
+              <SheetLink href="/admin/billing" icon="card" label="Billing" />
+              <SheetLink href="/admin/help" icon="chat" label="Help and support" badge={helpBadge} />
               <SheetLink href={`/book/${company.key}`} icon="globe" label="Open booking form" external />
             </SheetGroup>
           </>}
-          moreBadge={openLeads}
+          moreBadge={openLeads + helpBadge}
         />
       </Suspense>
     </div>

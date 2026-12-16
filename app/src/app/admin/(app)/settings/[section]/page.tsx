@@ -7,6 +7,8 @@ import { ListEditor } from '@/components/ListEditor';
 import { PersonFields } from '@/components/PersonForm';
 import { TEMPLATES, SHORT_CODES, sampleEmails } from '@/lib/notify';
 import { EmailDesigner } from '@/components/EmailDesigner';
+import { featureOn } from '@/lib/platform';
+import { brandForCompany } from '@/lib/brand';
 import { LEAD_KINDS } from '@/lib/leads';
 import { WEEKDAYS } from '@/lib/format';
 import { one, type SP } from '@/lib/params';
@@ -85,6 +87,9 @@ export default async function SettingsSection({ params, searchParams }: { params
           <F name="general.supportUrl" label="Help / FAQ page" value={s.general.supportUrl} placeholder="https://yoursite.com/faq" />
         </Card>
         <Save />
+        <Card title="Your data" sub="Download everything in your account: a full backup, or customers and bookings for a spreadsheet.">
+          {user.role === 'owner' ? <div className="flex flex-wrap gap-2"><a href="/admin/export-data" className="btn-ghost">Full backup (JSON)</a><a href="/admin/export-data?what=customers" className="btn-ghost">Customers (CSV)</a><a href="/admin/export-data?what=bookings" className="btn-ghost">Bookings (CSV)</a></div> : <p className="text-muted">Only the account owner can download all data.</p>}
+        </Card>
       </>;
       break;
 
@@ -463,7 +468,8 @@ export default async function SettingsSection({ params, searchParams }: { params
     case 'emails': {
       title = 'Email design'; sub = 'Make every email look like it came from your business: your logo, colours, buttons and footer. Changes apply to all emails to customers, providers and your team.';
       const co = c.company;
-      body = <EmailDesigner initial={s.emailBrand} company={{ name: co.name, logo: co.logo, brandColor: co.brandColor, phone: co.phone, email: co.email }} samples={sampleEmails(company)} userEmail={user.email} />;
+      const [canRemove, pb] = await Promise.all([featureOn(company, 'removeBranding'), brandForCompany(company)]);
+      body = <EmailDesigner initial={s.emailBrand} company={{ name: co.name, logo: co.logo, brandColor: co.brandColor, phone: co.phone, email: co.email }} samples={sampleEmails(company)} userEmail={user.email} canRemoveBranding={canRemove} poweredBy={pb.poweredBy} />;
       break;
     }
 

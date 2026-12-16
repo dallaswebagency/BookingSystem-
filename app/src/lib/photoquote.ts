@@ -1,4 +1,5 @@
 import 'server-only';
+import { featureOn } from './platform';
 import { eq } from 'drizzle-orm';
 import { getDb, schema } from '@/db';
 import type { Company, PhotoEstimate } from '@/db/schema';
@@ -17,10 +18,11 @@ import { moneyFor, selectionSummary } from './format';
 export const aiAvailable = () => !!process.env.ANTHROPIC_API_KEY;
 const MAX_BYTES = 1_500_000;
 
-export function photoQuoteMode(company: Company): 'ai' | 'office' | 'off' {
+export async function photoQuoteMode(company: Company): Promise<'ai' | 'office' | 'off'> {
   const s = withDefaults(company.settings).photoQuotes;
   if (!s.enabled) return 'off';
-  return s.useAi && aiAvailable() ? 'ai' : 'office';
+  // Instant AI pricing is a paid-plan feature; on other plans photos still come to the office as a lead.
+  return s.useAi && aiAvailable() && (await featureOn(company, 'ai')) ? 'ai' : 'office';
 }
 
 function parsePhotos(list: unknown, max: number) {
@@ -91,7 +93,7 @@ async function askAi(company: Company, photos: { mime: string; data: string }[],
 export interface PhotoQuoteInput { photos: unknown; selection?: Partial<Selection>; firstName?: string; email?: string; phone?: string; note?: string }
 
 export async function createPhotoQuote(company: Company, input: PhotoQuoteInput) {
-  const mode = photoQuoteMode(company);
+  const mode = await photoQuoteMode(company);
   if (mode === 'off') throw Object.assign(new Error('Photo quotes are switched off.'), { code: 'off' });
   const photos = parsePhotos(input.photos, withDefaults(company.settings).photoQuotes.maxPhotos);
   const db = await getDb();

@@ -19,7 +19,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ key: str
       refereeDiscountCents: Math.round(s.marketing.refereeDiscount * 100), codes: true,
       portalUrl: `${(process.env.APP_URL || new URL(req.url).origin).replace(/\/$/, '')}/portal/${company.key}`,
       locations: await locationsForWidget(company),
-      photoQuote: photoQuoteMode(company), photoMax: s.photoQuotes.maxPhotos,
+      photoQuote: await photoQuoteMode(company), photoMax: s.photoQuotes.maxPhotos,
     };
     return json({ ...config, growth }, { headers });
   });

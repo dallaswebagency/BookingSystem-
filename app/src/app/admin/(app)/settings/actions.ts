@@ -9,6 +9,7 @@ import { DEFAULT_SETTINGS, withDefaults, type CompanySettings } from '@/lib/sett
 import { TEMPLATES, sampleEmails, sendBrandedEmail } from '@/lib/notify';
 import type { CompanyConfig, Extra, Frequency, Modifier, Option, Service, ServiceArea, Window } from '@engine/types.ts';
 import { normalizeCode } from '@/lib/discounts';
+import { companyPlan, featureOn } from '@/lib/platform';
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30);
 const num = (v: unknown, d = 0) => (v === '' || v === null || v === undefined || Number.isNaN(Number(v)) ? d : Number(v));
@@ -142,6 +143,7 @@ export async function saveSettingsAction(fd: FormData) {
       settings.emailBrand = readFlat(fd, 'emailBrand', settings.emailBrand);
       const e = settings.emailBrand;
       e.logoWidth = Math.min(320, Math.max(60, e.logoWidth || 160));
+      if (!(await featureOn(company, 'removeBranding'))) e.showPoweredBy = true;
       if (!['logo', 'band', 'centered'].includes(e.header)) e.header = before.header;
       if (!['rounded', 'pill', 'square'].includes(e.buttonShape)) e.buttonShape = before.buttonShape;
       if (!['system', 'arial', 'georgia', 'verdana', 'trebuchet'].includes(e.font)) e.font = before.font;
@@ -173,6 +175,8 @@ export async function saveSettingsAction(fd: FormData) {
     }
     case 'locations': {
       const rows = parse<{ id?: string; name: string; prefixes: string; pct: number; phone: string; email: string; address: string; active: boolean }>(fd, 'locations').filter((r) => r.name?.trim());
+      const plan = await companyPlan(company);
+      if (plan.maxLocations && rows.filter((r) => r.active !== false).length > plan.maxLocations) { error = `Your ${plan.name} plan includes ${plan.maxLocations} location${plan.maxLocations === 1 ? '' : 's'}. Upgrade in Settings > Billing to add more.`; break; }
       const db = await getDb();
       const existing = await db.select().from(schema.locations).where(eq(schema.locations.companyId, company.id));
       const keep = new Set<number>();

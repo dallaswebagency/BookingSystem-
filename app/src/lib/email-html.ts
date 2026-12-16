@@ -7,6 +7,8 @@ export interface EmailBrand {
   html: boolean; fromName: string; logoUrl: string; logoWidth: number; header: 'logo' | 'band' | 'centered';
   brandColor: string; buttonColor: string; buttonShape: 'rounded' | 'pill' | 'square'; background: string; font: 'system' | 'arial' | 'georgia' | 'verdana' | 'trebuchet';
   signature: string; footerText: string; address: string; website: string; facebook: string; instagram: string; google: string; showPoweredBy: boolean;
+  /** Name in the 'Booking by ...' line: CleanBook, or the reselling agency's brand. */
+  poweredBy?: string;
 }
 export interface EmailCompany { name: string; logo?: string; brandColor?: string; phone?: string; email?: string }
 
@@ -130,6 +132,6 @@ export function renderEmailHtml(opts: { brand: EmailBrand; company: EmailCompany
     header +
     `<tr><td style="background:#ffffff;padding:20px 28px 28px;border-radius:0 0 12px 12px">${blocks.join('')}</td></tr>` +
     `<tr><td align="center" style="padding:20px 16px 8px;${small}">${footer}` +
-    (b.showPoweredBy ? `<div style="margin-top:10px;color:#9aa5a3">Booking by CleanBook</div>` : '') +
+    (b.showPoweredBy ? `<div style="margin-top:10px;color:#9aa5a3">Booking by ${esc(b.poweredBy || 'CleanBook')}</div>` : '') +
     `</td></tr></table></td></tr></table></body></html>`;
 }

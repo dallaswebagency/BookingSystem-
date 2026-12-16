@@ -1,7 +1,12 @@
 import type { Metadata } from 'next';
 import './globals.css';
 
-export const metadata: Metadata = { title: { default: 'CleanBook', template: '%s | CleanBook' }, description: 'Booking and scheduling for cleaning companies' };
+import { brandForHost } from '@/lib/brand';
+
+export async function generateMetadata(): Promise<Metadata> {
+  const b = await brandForHost();
+  return { title: { default: b.name, template: `%s | ${b.name}` }, description: 'Booking and scheduling for cleaning companies' };
+}
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

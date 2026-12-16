@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { companyRows } from '@/lib/super';
+import { companyRows, requireSuper } from '@/lib/super';
+import { platformSettings } from '@/lib/platform';
 import { PageHeader, Stat, Empty, Flash } from '@/components/ui';
 import { one, type SP } from '@/lib/params';
 
@@ -16,8 +17,11 @@ export default async function SuperHome({ searchParams }: { searchParams: SP }) 
   const sp = await searchParams;
   const q = one(sp.q).trim().toLowerCase();
   const status = one(sp.status);
-  const all = await companyRows();
-  const rows = all.filter((r) => (!q || `${r.name} ${r.key} ${r.ownerEmail ?? ''} ${r.ownerName ?? ''}`.toLowerCase().includes(q)) && (!status || r.status === status));
+  const sa = await requireSuper();
+  const p = await platformSettings();
+  const all = (await companyRows()).filter((r) => !sa.agencyId || r.agencyId === sa.agencyId);
+  const billing = one(sp.billing);
+  const rows = all.filter((r) => (!q || `${r.name} ${r.key} ${r.ownerEmail ?? ''} ${r.ownerName ?? ''}`.toLowerCase().includes(q)) && (!status || r.status === status) && (!billing || r.billingStatus === billing));
   const month = Date.now() - 30 * 86400_000;
   const byCur = new Map<string, number>();
   for (const r of all) byCur.set(r.currency || 'USD', (byCur.get(r.currency || 'USD') ?? 0) + r.revenue30);
@@ -27,24 +31,26 @@ export default async function SuperHome({ searchParams }: { searchParams: SP }) 
       <PageHeader title="Companies" sub="Every cleaning company on CleanBook." actions={<Link href="/super/companies/new" className="btn-primary">Add company</Link>} />
       <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="Companies" value={all.length} />
-        <Stat label="New in 30 days" value={all.filter((r) => r.createdAt.getTime() > month).length} />
-        <Stat label="Bookings in 30 days" value={all.reduce((n, r) => n + r.bookings30, 0)} />
+        <Stat label="Paying" value={all.filter((r) => r.billingStatus === 'active').length} href="/super?billing=active" />
+        <Stat label="On free trial" value={all.filter((r) => r.billingStatus === 'trialing').length} href="/super?billing=trialing" />
         <Stat label="Cleaned in 30 days" value={[...byCur].map(([c, v]) => money(v, c)).join(' + ') || money(0, 'USD')} />
       </div>
       <form className="mb-4 flex flex-wrap gap-2">
         <input name="q" defaultValue={one(sp.q)} placeholder="Company, owner or email" className="input max-w-sm flex-1" />
-        <select name="status" defaultValue={status} className="input w-auto"><option value="">All</option><option value="active">Active</option><option value="suspended">Suspended</option></select>
+        <select name="status" defaultValue={status} className="input w-auto"><option value="">Any status</option><option value="active">Active</option><option value="suspended">Suspended</option></select>
+        <select name="billing" defaultValue={billing} className="input w-auto"><option value="">Any billing</option><option value="trialing">Free trial</option><option value="active">Paying</option><option value="past_due">Payment failed</option><option value="expired">Trial ended</option><option value="cancelled">Cancelled</option><option value="comped">Free account</option></select>
         <button className="btn-ghost">Search</button>
       </form>
       <div className="card overflow-x-auto">
         {rows.length === 0 ? <Empty>No companies match.</Empty> : (
-          <table className="table min-w-[900px]">
-            <thead><tr><th>Company</th><th>Owner</th><th>Status</th><th>Customers</th><th>Bookings (30 days)</th><th>Cleaned (30 days)</th><th>Last booking</th><th>Joined</th></tr></thead>
+          <table className="table min-w-[1000px]">
+            <thead><tr><th>Company</th><th>Owner</th><th>Status</th><th>Plan</th><th>Customers</th><th>Bookings (30 days)</th><th>Cleaned (30 days)</th><th>Last booking</th><th>Joined</th></tr></thead>
             <tbody>{rows.map((r) => (
               <tr key={r.id}>
                 <td><Link href={`/super/companies/${r.id}`} className="font-semibold text-brand-700 hover:underline">{r.name}</Link><div className="text-[12.5px] text-muted">{r.key}</div></td>
                 <td>{r.ownerName || '-'}<div className="text-[12.5px] text-muted">{r.ownerEmail}</div></td>
                 <td>{r.status === 'suspended' ? <span className="pill bg-red-50 text-red-700">Suspended</span> : <span className="pill bg-emerald-50 text-emerald-700">Active</span>}</td>
+                <td>{r.billingStatus === 'trialing' ? <span className="pill bg-sky-50 text-sky-700">Trial{r.trialEndsAt ? `, ${Math.max(0, Math.ceil((r.trialEndsAt.getTime() - Date.now()) / 86400_000))}d left` : ''}</span> : r.billingStatus === 'comped' ? <span className="pill bg-emerald-50 text-emerald-700">Free</span> : <span className={`pill ${r.billingStatus === 'active' ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}`}>{p.plans.find((x) => x.id === r.plan)?.name ?? r.plan}{r.billingStatus === 'active' ? '' : r.billingStatus === 'past_due' ? ', unpaid' : r.billingStatus === 'expired' ? ', trial ended' : ', cancelled'}</span>}</td>
                 <td>{r.customers}</td>
                 <td>{r.bookings30} <span className="text-muted">of {r.bookings}</span></td>
                 <td>{money(r.revenue30, r.currency)}</td>

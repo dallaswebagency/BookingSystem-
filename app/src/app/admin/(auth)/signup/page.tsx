@@ -1,18 +1,27 @@
 import Link from 'next/link';
 import { AuthForm } from '../AuthForm';
 import { signupAction } from '../actions';
+import { TEMPLATES } from '@/lib/templates';
+import { platformSettings } from '@/lib/platform';
 
 export const metadata = { title: 'Create your company' };
 
 const ZONES = ['America/Edmonton', 'America/Vancouver', 'America/Toronto', 'America/Winnipeg', 'America/Halifax', 'America/New_York', 'America/Chicago', 'America/Denver', 'America/Phoenix', 'America/Los_Angeles', 'Europe/London', 'Australia/Sydney', 'Asia/Kolkata'];
 
-export default function Signup() {
+export default async function Signup() {
+  const p = await platformSettings();
   return (
     <>
       <h1 className="mb-1 text-xl font-semibold">Create your company</h1>
-      <p className="mb-4 text-muted">You start with sample services, prices and time slots. Change them all in Settings.</p>
-      <AuthForm action={signupAction} submit="Create company">
+      <p className="mb-4 text-muted">Free for {p.trialDays} days, no card needed. You start with ready services, prices and time slots for your kind of business, all editable.</p>
+      <AuthForm action={signupAction} submit="Start my free trial">
         <label className="block"><span className="label">Company name</span><input className="input" name="companyName" required /></label>
+        <fieldset><legend className="label">What do you clean?</legend>
+          <div className="grid gap-2">{TEMPLATES.map((t, i) => (
+            <label key={t.id} className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-line p-2.5 has-[:checked]:border-brand-600 has-[:checked]:bg-brand-50">
+              <input type="radio" name="template" value={t.id} defaultChecked={i === 0} className="mt-1" /><span><b className="block text-[14px]">{t.name}</b><span className="text-[12.5px] text-muted">{t.blurb}</span></span>
+            </label>))}</div>
+        </fieldset>
         <div className="grid grid-cols-2 gap-3">
           <label className="block"><span className="label">First name</span><input className="input" name="firstName" required /></label>
           <label className="block"><span className="label">Last name</span><input className="input" name="lastName" /></label>

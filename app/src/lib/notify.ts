@@ -7,6 +7,7 @@ import { duration, longDate, moneyFor, selectionSummary, windowLabel } from './f
 import { fullName } from './auth';
 import { cardLink, quoteLink, rateLink } from './sign';
 import { renderEmailHtml } from './email-html';
+import { featureOn } from './platform';
 
 // Email and SMS templates with short codes like {{customer_first_name}}.
 // Each template can be switched off or rewritten per company (Settings > Notifications).
@@ -161,21 +162,47 @@ async function sendEmail(to: string, subject: string, body: string, opts: { repl
 }
 
 /** The designed HTML version of an email, in the company's logo, colours and footer (Settings > Email design). */
-export function brandedHtml(company: Company, subject: string, body: string) {
+export function brandedHtml(company: Company, subject: string, body: string, opts: { canRemoveBranding?: boolean; poweredBy?: string } = {}) {
   const settings = withDefaults(company.settings);
   const c = company.config.company;
-  return renderEmailHtml({ brand: settings.emailBrand, company: { name: c.name, logo: c.logo, brandColor: c.brandColor, phone: c.phone, email: c.email }, subject, body });
+  const brand = { ...settings.emailBrand, showPoweredBy: opts.canRemoveBranding === false ? true : settings.emailBrand.showPoweredBy, poweredBy: opts.poweredBy };
+  return renderEmailHtml({ brand, company: { name: c.name, logo: c.logo, brandColor: c.brandColor, phone: c.phone, email: c.email }, subject, body });
+}
+/** Branded email HTML with the plan's branding rule and the reseller's name in the footer. */
+async function companyHtml(company: Company, subject: string, body: string) {
+  const { brandForCompany } = await import('./brand');
+  const [canRemoveBranding, b] = await Promise.all([featureOn(company, 'removeBranding'), brandForCompany(company)]);
+  return brandedHtml(company, subject, body, { canRemoveBranding, poweredBy: b.poweredBy });
+}
+
+/**
+ * Emails from the platform itself (trial reminders, billing, support replies, announcements) in CleanBook's own
+ * design, or the reseller agency's brand. Logged in the company's email log when a company is given.
+ */
+export async function sendSystemEmail(to: string, subject: string, body: string, opts: { companyId?: number; brandName?: string; brandColor?: string; logoUrl?: string; template?: string } = {}) {
+  const name = opts.brandName || 'CleanBook';
+  const html = renderEmailHtml({
+    brand: { ...withDefaults(null).emailBrand, logoUrl: opts.logoUrl ?? '', brandColor: opts.brandColor ?? '#0f766e', signature: `The ${name} team`, showPoweredBy: false },
+    company: { name }, subject, body,
+  });
+  const r = await sendEmail(to, subject, body, { html, fromName: name });
+  if (opts.companyId) {
+    const db = await getDb();
+    await db.insert(schema.messages).values({ companyId: opts.companyId, channel: 'email', template: opts.template ?? 'platform', to, subject, body, status: r.status, error: r.error ?? null });
+  }
+  return r;
 }
 
 /** Send any one-off email (test emails, invoices) in the company's design. */
 export async function sendBrandedEmail(company: Company, to: string, subject: string, body: string) {
   const brand = withDefaults(company.settings).emailBrand;
-  return sendEmail(to, subject, body, { replyTo: company.config.company.email, html: brand.html ? brandedHtml(company, subject, body) : undefined, fromName: brand.fromName || company.config.company.name });
+  return sendEmail(to, subject, body, { replyTo: company.config.company.email, html: brand.html ? await companyHtml(company, subject, body) : undefined, fromName: brand.fromName || company.config.company.name });
 }
 
 export const phoneKey = (p: string) => p.replace(/\D/g, '').slice(-10);
 
 export async function sendSms(company: Company, to: string, body: string): Promise<{ status: 'sent' | 'logged' | 'failed'; error?: string }> {
+  if (!(await featureOn(company, 'sms'))) return { status: 'logged', error: 'Text messages are not in your plan' };
   const { twilioSid, twilioToken, from } = withDefaults(company.settings).sms;
   if (!twilioSid || !twilioToken || !from) return { status: 'logged' };
   try {
@@ -197,7 +224,7 @@ export async function notify(company: Company, key: string, to: { email?: string
   if (cfg.email && to.email) {
     const subject = fill(cfg.subject || t.subject, vars), body = fill(cfg.body || t.body, vars);
     const brand = settings.emailBrand;
-    const r = await sendEmail(to.email, subject, body, { replyTo: company.config.company.email, html: brand.html ? brandedHtml(company, subject, body) : undefined, fromName: brand.fromName || company.config.company.name });
+    const r = await sendEmail(to.email, subject, body, { replyTo: company.config.company.email, html: brand.html ? await companyHtml(company, subject, body) : undefined, fromName: brand.fromName || company.config.company.name });
     await db.insert(schema.messages).values({ companyId: company.id, channel: 'email', template: key, to: to.email, subject, body, status: r.status, error: r.error ?? null, bookingId: bookingId ?? null });
   }
   if (cfg.sms && t.sms && to.phone && to.smsOptIn !== false) {

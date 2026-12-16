@@ -49,14 +49,23 @@ export async function currentUser(area: Area): Promise<Ctx | null> {
     .where(and(eq(schema.sessions.id, id), gt(schema.sessions.expiresAt, new Date())));
   const r = rows[0];
   if (!r || !AREA_ROLES[area].includes(r.users.role) || !r.users.active || r.users.blocked) return null;
-  // A suspended company is locked out, except for the super admin looking in.
-  if (r.companies.status === 'suspended' && !r.sessions.superAdminId) return null;
+  // A suspended company is locked out, except for the super admin looking in, and the owner of an account
+  // paused for an unpaid plan, who can still reach the billing page to pay.
+  if (r.companies.status === 'suspended' && !r.sessions.superAdminId && !(area === 'admin' && r.users.role === 'owner' && r.companies.billingFlags?.autoSuspended === '1')) return null;
   return { user: r.users, company: r.companies, settings: withDefaults(r.companies.settings), impersonatorId: r.sessions.impersonatorId, superAdminId: r.sessions.superAdminId };
 }
 
-export async function requireAdmin(): Promise<Ctx> {
+// A paused account (unpaid plan) can only use the billing page and its actions: those pass allowPaused.
+// Everything else sends the owner to billing, so nothing can be read or changed until they pay.
+export async function requireAdmin(opts: { allowPaused?: boolean } = {}): Promise<Ctx> {
   const ctx = await currentUser('admin');
   if (!ctx) redirect('/admin/login');
+  if (ctx.company.status === 'suspended' && !ctx.superAdminId && !opts.allowPaused) redirect('/admin/billing');
+  // Last seen, for the platform's usage health check (written at most every 10 minutes).
+  if (!ctx.superAdminId && (!ctx.company.lastActiveAt || Date.now() - ctx.company.lastActiveAt.getTime() > 600_000)) {
+    const db = await getDb();
+    await db.update(schema.companies).set({ lastActiveAt: new Date() }).where(eq(schema.companies.id, ctx.company.id));
+  }
   return ctx;
 }
 

@@ -15,9 +15,11 @@ const owner = async (companyId: number) => {
   return o ?? null;
 };
 const companyById = async (id: number) => {
+  const sa = await requireSuper();
   const db = await getDb();
   const [c] = await db.select().from(schema.companies).where(eq(schema.companies.id, id));
-  return c ?? null;
+  // An agency's own admins only reach that agency's companies.
+  return c && (!sa.agencyId || c.agencyId === sa.agencyId) ? c : null;
 };
 
 /** Opens the company's dashboard as its owner, for 2 hours, with a banner and a way back. Logged on both sides. */
@@ -41,6 +43,7 @@ export async function exitCompanyAction(fd: FormData) {
 export async function suspendCompanyAction(fd: FormData) {
   const sa = await requireSuper();
   const id = Number(fd.get('id'));
+  if (!(await companyById(id))) redirect('/super');
   const reason = String(fd.get('reason') ?? '').trim().slice(0, 300);
   const db = await getDb();
   await db.update(schema.companies).set({ status: 'suspended', suspendedReason: reason || null, suspendedAt: new Date() }).where(eq(schema.companies.id, id));
@@ -52,6 +55,7 @@ export async function suspendCompanyAction(fd: FormData) {
 export async function reactivateCompanyAction(fd: FormData) {
   const sa = await requireSuper();
   const id = Number(fd.get('id'));
+  if (!(await companyById(id))) redirect('/super');
   const db = await getDb();
   await db.update(schema.companies).set({ status: 'active', suspendedReason: null, suspendedAt: null }).where(eq(schema.companies.id, id));
   await audit(sa, 'Reactivated company', id);
@@ -73,7 +77,7 @@ export async function ownerLinkAction(fd: FormData) {
 export async function createCompanyAction(fd: FormData) {
   const sa = await requireSuper();
   const get = (k: string) => String(fd.get(k) ?? '').trim();
-  const input = { companyName: get('companyName'), firstName: get('firstName'), lastName: get('lastName'), email: get('email').toLowerCase(), phone: get('phone'), timezone: get('timezone'), currency: get('currency'), password: randomToken(24) };
+  const input = { companyName: get('companyName'), firstName: get('firstName'), lastName: get('lastName'), email: get('email').toLowerCase(), phone: get('phone'), timezone: get('timezone'), currency: get('currency'), password: randomToken(24), template: get('template'), agencyId: sa.agencyId ?? (Number(get('agencyId')) || null) };
   if (!input.companyName || !input.firstName || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(input.email)) redirect(`/super/companies/new?error=${encodeURIComponent('Fill in the company name, the owner name and a valid email.')}`);
   const { company, owner: o } = await createCompany(input);
   const link = await inviteLink(company, o);
@@ -85,12 +89,14 @@ export async function addSuperAdminAction(fd: FormData) {
   const sa = await requireSuper();
   const email = String(fd.get('email') ?? '').trim().toLowerCase();
   const name = String(fd.get('name') ?? '').trim();
+  const agencyId = sa.agencyId ?? (Number(fd.get('agencyId')) || null);
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) redirect(`/super/admins?error=${encodeURIComponent('Enter a valid email.')}`);
   const db = await getDb();
   const token = randomToken(24);
   const [existing] = await db.select().from(schema.superAdmins).where(eq(schema.superAdmins.email, email));
-  if (existing) await db.update(schema.superAdmins).set({ active: true, inviteToken: token, inviteExpires: new Date(Date.now() + 7 * 86400_000), name: name || existing.name }).where(eq(schema.superAdmins.id, existing.id));
-  else await db.insert(schema.superAdmins).values({ email, name, inviteToken: token, inviteExpires: new Date(Date.now() + 7 * 86400_000) });
+  if (existing && sa.agencyId && existing.agencyId !== sa.agencyId) redirect(`/super/admins?error=${encodeURIComponent('That email belongs to another team.')}`);
+  if (existing) await db.update(schema.superAdmins).set({ active: true, inviteToken: token, inviteExpires: new Date(Date.now() + 7 * 86400_000), name: name || existing.name, agencyId }).where(eq(schema.superAdmins.id, existing.id));
+  else await db.insert(schema.superAdmins).values({ email, name, agencyId, inviteToken: token, inviteExpires: new Date(Date.now() + 7 * 86400_000) });
   await audit(sa, 'Added super admin', null, { email });
   const link = `${superAppUrl()}/super/set-password?token=${token}`;
   redirect(`/super/admins?link=${encodeURIComponent(link)}&msg=${encodeURIComponent(`Send ${email} this link to set their password. It works for 7 days.`)}`);
@@ -102,7 +108,7 @@ export async function removeSuperAdminAction(fd: FormData) {
   if (id === sa.id) redirect(`/super/admins?error=${encodeURIComponent("You can't remove yourself.")}`);
   const db = await getDb();
   const [t] = await db.select().from(schema.superAdmins).where(and(eq(schema.superAdmins.id, id), ne(schema.superAdmins.id, sa.id)));
-  if (!t) redirect('/super/admins');
+  if (!t || (sa.agencyId && t.agencyId !== sa.agencyId)) redirect('/super/admins');
   await db.update(schema.superAdmins).set({ active: false, inviteToken: null }).where(eq(schema.superAdmins.id, id));
   await db.delete(schema.superSessions).where(eq(schema.superSessions.superAdminId, id));
   await audit(sa, 'Removed super admin', null, { email: t.email });

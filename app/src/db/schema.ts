@@ -16,7 +16,19 @@ export const companies = pgTable('companies', {
   status: text('status').$type<'active' | 'suspended'>().notNull().default('active'),
   suspendedReason: text('suspended_reason'),
   suspendedAt: timestamp('suspended_at', { withTimezone: true }),
+  // Subscription to CleanBook itself (Settings > Billing), managed from the platform admin.
+  plan: text('plan').notNull().default('trial'),
+  billingStatus: text('billing_status').$type<BillingStatus>().notNull().default('trialing'),
+  trialEndsAt: timestamp('trial_ends_at', { withTimezone: true }),
+  currentPeriodEnd: timestamp('current_period_end', { withTimezone: true }),
+  pastDueSince: timestamp('past_due_since', { withTimezone: true }),
+  stripeCustomerId: text('stripe_customer_id'),
+  stripeSubscriptionId: text('stripe_subscription_id'),
+  billingFlags: jsonb('billing_flags').$type<Record<string, string>>().notNull().default({}),
+  agencyId: integer('agency_id'), // white label: the agency that resells to this company
+  lastActiveAt: timestamp('last_active_at', { withTimezone: true }),
 });
+export type BillingStatus = 'trialing' | 'active' | 'past_due' | 'cancelled' | 'expired' | 'comped';
 
 export interface Address { line1: string; unit?: string; city: string; postalCode: string }
 export interface WeeklyHours { [weekday: string]: { start: string; end: string } | null } // '0'..'6'
@@ -412,6 +424,7 @@ export type Charge = typeof charges.$inferSelect;
 // Platform owner ("super admin"): sits above every company, has its own login at /super.
 export const superAdmins = pgTable('super_admins', {
   id: serial('id').primaryKey(),
+  agencyId: integer('agency_id'), // set for an agency's own admins: they only see that agency's companies
   email: text('email').notNull().unique(),
   name: text('name').notNull().default(''),
   passwordHash: text('password_hash'),
@@ -438,3 +451,68 @@ export const superAudit = pgTable('super_audit', {
   details: jsonb('details').$type<Record<string, unknown>>().notNull().default({}),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index('super_audit_created').on(t.createdAt)]);
+
+// White label: an agency resells CleanBook to its own clients under its own name and domain.
+export const agencies = pgTable('agencies', {
+  id: serial('id').primaryKey(),
+  name: text('name').notNull(),
+  slug: text('slug').notNull().unique(),
+  domain: text('domain').unique(), // like book.agency.com, pointed at this app
+  brandName: text('brand_name').notNull(),
+  logoUrl: text('logo_url').notNull().default(''),
+  brandColor: text('brand_color').notNull().default('#0f766e'),
+  supportEmail: text('support_email').notNull().default(''),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+export type Agency = typeof agencies.$inferSelect;
+
+// Money in and out of the CleanBook subscription, and plan changes, for the revenue dashboard.
+export const billingEvents = pgTable('billing_events', {
+  id: serial('id').primaryKey(),
+  companyId: integer('company_id').notNull(),
+  kind: text('kind').$type<'payment' | 'failed' | 'refund' | 'manual' | 'plan_change' | 'cancelled' | 'trial_started'>().notNull(),
+  amountCents: integer('amount_cents').notNull().default(0),
+  currency: text('currency').notNull().default('USD'),
+  plan: text('plan'),
+  description: text('description').notNull().default(''),
+  stripeId: text('stripe_id'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('billing_events_company').on(t.companyId), index('billing_events_created').on(t.createdAt), uniqueIndex('billing_events_stripe').on(t.stripeId)]);
+
+export const supportTickets = pgTable('support_tickets', {
+  id: serial('id').primaryKey(),
+  companyId: integer('company_id').notNull(),
+  userId: integer('user_id'),
+  subject: text('subject').notNull(),
+  status: text('status').$type<'open' | 'closed'>().notNull().default('open'),
+  unreadBySupport: boolean('unread_by_support').notNull().default(true),
+  unreadByCompany: boolean('unread_by_company').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('support_tickets_company').on(t.companyId)]);
+
+export const supportMessages = pgTable('support_messages', {
+  id: serial('id').primaryKey(),
+  ticketId: integer('ticket_id').notNull().references(() => supportTickets.id),
+  fromSupport: boolean('from_support').notNull().default(false),
+  authorName: text('author_name').notNull().default(''),
+  body: text('body').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('support_messages_ticket').on(t.ticketId)]);
+
+// News from the platform shown as a banner in every company dashboard (and optionally emailed to owners).
+export const announcements = pgTable('announcements', {
+  id: serial('id').primaryKey(),
+  title: text('title').notNull(),
+  body: text('body').notNull().default(''),
+  level: text('level').$type<'info' | 'success' | 'warning'>().notNull().default('info'),
+  audience: text('audience').notNull().default('all'), // all | trial | plan:<id> | agency:<id>
+  linkUrl: text('link_url').notNull().default(''),
+  linkLabel: text('link_label').notNull().default(''),
+  active: boolean('active').notNull().default(true),
+  emailedAt: timestamp('emailed_at', { withTimezone: true }),
+  createdBy: text('created_by').notNull().default(''),
+  agencyId: integer('agency_id'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  endsAt: timestamp('ends_at', { withTimezone: true }),
+});

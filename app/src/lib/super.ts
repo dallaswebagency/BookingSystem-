@@ -65,6 +65,7 @@ export async function companyRows() {
   const db = await getDb();
   const rows = await db.execute(sql`
     select c.id, c.key, c.name, c.status, c.suspended_reason as "suspendedReason", c.created_at as "createdAt",
+      c.plan, c.billing_status as "billingStatus", c.trial_ends_at as "trialEndsAt", c.agency_id as "agencyId", c.last_active_at as "lastActiveAt",
       c.config->'company'->>'currency' as currency,
       (select u.email from users u where u.company_id = c.id and u.role = 'owner' order by u.id limit 1) as "ownerEmail",
       (select trim(u.first_name || ' ' || u.last_name) from users u where u.company_id = c.id and u.role = 'owner' order by u.id limit 1) as "ownerName",
@@ -75,7 +76,7 @@ export async function companyRows() {
       (select coalesce(sum(b.total_cents), 0)::bigint from bookings b where b.company_id = c.id and b.status = 'completed' and b.date::date > (now() - interval '30 days')::date) as "revenue30",
       (select max(b.created_at) from bookings b where b.company_id = c.id) as "lastBooking"
     from companies c order by c.created_at desc`);
-  type Row = { id: number; key: string; name: string; status: 'active' | 'suspended'; suspendedReason: string | null; createdAt: string | Date; currency: string | null; ownerEmail: string | null; ownerName: string | null; customers: number; providers: number; bookings: number; bookings30: number; revenue30: string | number; lastBooking: string | Date | null };
-  return ((rows as unknown as { rows?: Row[] }).rows ?? (rows as unknown as Row[])).map((r) => ({ ...r, revenue30: Number(r.revenue30), createdAt: new Date(r.createdAt), lastBooking: r.lastBooking ? new Date(r.lastBooking) : null }));
+  type Row = { id: number; key: string; name: string; status: 'active' | 'suspended'; suspendedReason: string | null; createdAt: string | Date; plan: string; billingStatus: string; trialEndsAt: string | Date | null; agencyId: number | null; lastActiveAt: string | Date | null; currency: string | null; ownerEmail: string | null; ownerName: string | null; customers: number; providers: number; bookings: number; bookings30: number; revenue30: string | number; lastBooking: string | Date | null };
+  return ((rows as unknown as { rows?: Row[] }).rows ?? (rows as unknown as Row[])).map((r) => ({ ...r, revenue30: Number(r.revenue30), createdAt: new Date(r.createdAt), lastBooking: r.lastBooking ? new Date(r.lastBooking) : null, trialEndsAt: r.trialEndsAt ? new Date(r.trialEndsAt) : null, lastActiveAt: r.lastActiveAt ? new Date(r.lastActiveAt) : null }));
 }
 export type CompanyRow = Awaited<ReturnType<typeof companyRows>>[number];

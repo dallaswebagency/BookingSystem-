@@ -1,4 +1,5 @@
 'use server';
+import { assertCanAddProvider } from '@/lib/platform';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { and, eq } from 'drizzle-orm';
@@ -41,6 +42,9 @@ export async function createPersonAction(fd: FormData) {
   const list = role === 'provider' ? '/admin/providers/new' : role === 'staff' ? '/admin/settings/staff' : '/admin/customers/new';
   if (!f.firstName || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email)) go(list, 'Add a first name and a valid email.', true);
   const db = await getDb();
+  if (role === 'provider') {
+    try { await assertCanAddProvider(company); } catch (e) { go(list, (e as Error).message, true); }
+  }
   const [dupe] = await db.select().from(schema.users).where(and(eq(schema.users.companyId, company.id), eq(schema.users.role, role), eq(schema.users.email, f.email)));
   if (dupe) go(pathOf(dupe), 'That email already exists, opened the existing profile.', true);
   const s = (await import('@/lib/settings')).withDefaults(company.settings);

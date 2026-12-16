@@ -7,20 +7,28 @@ import { fullName } from '@/lib/auth';
 import { PageHeader, Stat, Flash, StatusPill } from '@/components/ui';
 import { one, type SP } from '@/lib/params';
 import { openCompanyAction, ownerLinkAction, reactivateCompanyAction, suspendCompanyAction } from '../../../actions';
+import { cancelPlanAction, changePlanAction, compAction, extendTrialAction, recordPaymentAction, setAgencyAction } from '../../../platform-actions';
+import { companyPlan, platformSettings, trialDaysLeft, usage } from '@/lib/platform';
+import { requireSuper } from '@/lib/super';
 
 export const metadata = { title: 'Company' };
 
 export default async function SuperCompany({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SP }) {
   const id = Number((await params).id);
   const sp = await searchParams;
+  const sa = await requireSuper();
   const row = (await companyRows()).find((r) => r.id === id);
-  if (!row) notFound();
+  if (!row || (sa.agencyId && row.agencyId !== sa.agencyId)) notFound();
   const db = await getDb();
   const [company] = await db.select().from(schema.companies).where(eq(schema.companies.id, id));
   const team = await db.select().from(schema.users).where(and(eq(schema.users.companyId, id), inArray(schema.users.role, ['owner', 'staff']))).orderBy(schema.users.id);
   const recent = await db.select({ b: schema.bookings, c: schema.users }).from(schema.bookings).innerJoin(schema.users, eq(schema.bookings.customerId, schema.users.id))
     .where(eq(schema.bookings.companyId, id)).orderBy(desc(schema.bookings.createdAt)).limit(8);
   const log = await db.select().from(schema.superAudit).where(eq(schema.superAudit.companyId, id)).orderBy(desc(schema.superAudit.createdAt)).limit(10);
+  const [p, plan, u] = await Promise.all([platformSettings(), companyPlan(company), usage(company)]);
+  const billingLog = await db.select().from(schema.billingEvents).where(eq(schema.billingEvents.companyId, id)).orderBy(desc(schema.billingEvents.createdAt)).limit(12);
+  const agencies = sa.agencyId ? [] : await db.select().from(schema.agencies);
+  const statusLabel: Record<string, string> = { trialing: `Free trial, ${Math.max(0, trialDaysLeft(company))} days left`, active: `Paying${company.currentPeriodEnd ? `, paid until ${company.currentPeriodEnd.toLocaleDateString()}` : ''}`, past_due: 'Payment failed', expired: 'Trial ended, no plan', cancelled: 'Cancelled', comped: 'Free account (comped)' };
   const cur = company.config.company.currency || 'USD';
   const money = (c: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: cur }).format(c / 100);
   const link = one(sp.link);
@@ -57,6 +65,32 @@ export default async function SuperCompany({ params, searchParams }: { params: P
             : <form action={suspendCompanyAction} className="space-y-3"><input type="hidden" name="id" value={id} /><p className="text-muted">The owner, staff and cleaners can&apos;t log in, and the booking form shows &quot;Online booking is paused&quot;. Nothing is deleted.</p>
                 <input name="reason" className="input" placeholder="Reason (for your records), e.g. unpaid subscription" /><button className="btn-danger">Suspend company</button></form>}
         </section>
+        <section className="card space-y-4 p-5 lg:col-span-2">
+          <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-[16px] font-semibold">Plan and billing</h2><span className="pill bg-canvas text-ink">{statusLabel[company.billingStatus] ?? company.billingStatus}</span></div>
+          <p className="text-muted">Using: {plan.label}. {u.providers} active cleaners{plan.maxProviders ? ` of ${plan.maxProviders}` : ''}, {u.bookingsMonth} bookings this month{plan.maxBookingsMonth ? ` of ${plan.maxBookingsMonth}` : ''}.{company.stripeSubscriptionId ? ' Paying by card through Stripe.' : ''}</p>
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+            <form action={changePlanAction} className="space-y-2 rounded-xl border border-line p-3"><input type="hidden" name="id" value={id} /><span className="label">Plan</span>
+              <select name="plan" defaultValue={company.plan} className="input">{p.plans.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.price} {x.currency})</option>)}</select><button className="btn-ghost btn-sm">Set plan</button></form>
+            <form action={recordPaymentAction} className="space-y-2 rounded-xl border border-line p-3"><input type="hidden" name="id" value={id} /><span className="label">Record a payment (bank transfer, cash)</span>
+              <div className="flex gap-2"><input name="amount" type="number" step="0.01" placeholder={String(p.plans.find((x) => x.id === company.plan)?.price ?? '')} className="input" /><select name="months" className="input w-24" defaultValue="1">{[1, 3, 6, 12].map((m) => <option key={m} value={m}>{m} mo</option>)}</select></div>
+              <input type="hidden" name="plan" value={company.plan === 'trial' ? p.trialPlan : company.plan} /><button className="btn-primary btn-sm">Mark paid</button></form>
+            <form action={extendTrialAction} className="space-y-2 rounded-xl border border-line p-3"><input type="hidden" name="id" value={id} /><span className="label">Extend free trial</span>
+              <select name="days" className="input" defaultValue="7">{[3, 7, 14, 30].map((d) => <option key={d} value={d}>{d} days</option>)}</select><button className="btn-ghost btn-sm">Extend</button></form>
+            <div className="space-y-2 rounded-xl border border-line p-3"><span className="label">Special</span>
+              <form action={compAction}><input type="hidden" name="id" value={id} /><input type="hidden" name="on" value={company.billingStatus === 'comped' ? '0' : '1'} /><button className="btn-ghost btn-sm w-full">{company.billingStatus === 'comped' ? 'Remove free account' : 'Make it free (comp)'}</button></form>
+              {['active', 'past_due', 'trialing'].includes(company.billingStatus) && <form action={cancelPlanAction}><input type="hidden" name="id" value={id} /><button className="btn-danger btn-sm w-full">Cancel plan</button></form>}
+            </div>
+          </div>
+          {billingLog.length > 0 && <ul className="space-y-1 text-[13.5px]">{billingLog.map((b) => <li key={b.id}><span className="text-muted">{b.createdAt.toLocaleDateString()}</span> · {b.description || b.kind}{b.amountCents ? ` · ${new Intl.NumberFormat('en-US', { style: 'currency', currency: b.currency }).format(b.amountCents / 100)}` : ''}</li>)}</ul>}
+        </section>
+        <section className="card space-y-3 p-5">
+          <h2 className="text-[16px] font-semibold">Data</h2>
+          <div className="flex flex-wrap gap-2"><a href={`/super/export/${id}`} className="btn-ghost btn-sm">Full backup (JSON)</a><a href={`/super/export/${id}?what=customers`} className="btn-ghost btn-sm">Customers (CSV)</a><a href={`/super/export/${id}?what=bookings`} className="btn-ghost btn-sm">Bookings (CSV)</a></div>
+        </section>
+        {!sa.agencyId && <form action={setAgencyAction} className="card space-y-3 p-5"><input type="hidden" name="id" value={id} />
+          <h2 className="text-[16px] font-semibold">Brand (white label)</h2>
+          <select name="agencyId" defaultValue={company.agencyId ?? ''} className="input"><option value="">CleanBook (direct client)</option>{agencies.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+          <button className="btn-ghost btn-sm">Save</button></form>}
         <section className="card overflow-hidden lg:col-span-2">
           <h2 className="border-b border-line px-5 py-3 text-[16px] font-semibold">Latest bookings</h2>
           {recent.length === 0 ? <p className="px-5 py-4 text-muted">No bookings yet.</p> : (

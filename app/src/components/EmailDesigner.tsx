@@ -5,7 +5,7 @@ import { renderEmailHtml, type EmailBrand, type EmailCompany } from '@/lib/email
 type Sample = { key: string; name: string; subject: string; body: string };
 
 /** Settings > Email design: logo, colours, button style and footer, with a live preview of real emails. */
-export function EmailDesigner({ initial, company, samples, userEmail }: { initial: EmailBrand; company: EmailCompany; samples: Sample[]; userEmail: string }) {
+export function EmailDesigner({ initial, company, samples, userEmail, canRemoveBranding = true, poweredBy = 'CleanBook' }: { initial: EmailBrand; company: EmailCompany; samples: Sample[]; userEmail: string; canRemoveBranding?: boolean; poweredBy?: string }) {
   const [b, setB] = useState<EmailBrand>(initial);
   const [logoData, setLogoData] = useState('');
   const [logoRemove, setLogoRemove] = useState(false);
@@ -17,7 +17,7 @@ export function EmailDesigner({ initial, company, samples, userEmail }: { initia
   const brandDefault = company.brandColor || '#0f766e';
   const shownLogo = logoRemove ? (company.logo ?? '') : logoData || b.logoUrl;
   const s = samples.find((x) => x.key === sample) ?? samples[0];
-  const html = useMemo(() => renderEmailHtml({ brand: { ...b, logoUrl: shownLogo }, company, subject: s?.subject ?? '', body: s?.body ?? '' }), [b, shownLogo, company, s]);
+  const html = useMemo(() => renderEmailHtml({ brand: { ...b, logoUrl: shownLogo, poweredBy, showPoweredBy: canRemoveBranding ? b.showPoweredBy : true }, company, subject: s?.subject ?? '', body: s?.body ?? '' }), [b, shownLogo, company, s, poweredBy, canRemoveBranding]);
 
   async function pickLogo(file?: File) {
     setLogoError('');
@@ -131,8 +131,8 @@ export function EmailDesigner({ initial, company, samples, userEmail }: { initia
             <textarea name="emailBrand.footerText" rows={2} value={b.footerText} onChange={(e) => set('footerText', e.target.value)} className="input" placeholder="Licensed, bonded and insured." /></label>
           <label className="flex items-start gap-2.5">
             <input type="hidden" name="_b.emailBrand.showPoweredBy" value="1" />
-            <input type="checkbox" name="emailBrand.showPoweredBy" checked={b.showPoweredBy} onChange={(e) => set('showPoweredBy', e.target.checked)} className="mt-1" />
-            <span className="font-medium">Show &quot;Booking by CleanBook&quot; at the bottom</span>
+            <input type="checkbox" name="emailBrand.showPoweredBy" checked={canRemoveBranding ? b.showPoweredBy : true} disabled={!canRemoveBranding} onChange={(e) => set('showPoweredBy', e.target.checked)} className="mt-1" />
+            <span><span className="font-medium">Show &quot;Booking by {poweredBy}&quot; at the bottom</span>{!canRemoveBranding && <span className="block text-[12.5px] text-muted">Removing it is part of the Pro plan. <a href="/admin/billing" className="text-brand-700 underline">See plans</a></span>}</span>
           </label>
         </section>
       </div>
