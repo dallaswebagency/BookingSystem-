@@ -1,0 +1,18 @@
+import { AuthForm } from '@/app/admin/(auth)/AuthForm';
+import { superSetPasswordAction } from '../../auth-actions';
+import { one, type SP } from '@/lib/params';
+
+export const metadata = { title: 'Set your password' };
+
+export default async function SuperSetPassword({ searchParams }: { searchParams: SP }) {
+  const token = one((await searchParams).token);
+  return (
+    <>
+      <h1 className="mb-4 text-xl font-semibold">Set your password</h1>
+      <AuthForm action={superSetPasswordAction} submit="Save and log in">
+        <input type="hidden" name="token" value={token} />
+        <label className="block"><span className="label">New password (10+ characters)</span><input className="input" name="password" type="password" autoComplete="new-password" minLength={10} required /></label>
+      </AuthForm>
+    </>
+  );
+}

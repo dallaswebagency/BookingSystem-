@@ -51,6 +51,9 @@ A live total with a full breakdown stays visible on every step, plus the recurri
 | --- | --- |
 | `DATABASE_URL` or `POSTGRES_URL` | Postgres (required on Vercel; Neon works) |
 | `APP_SECRET`, `CRON_SECRET` | Signed links and the cron endpoint |
+| `SUPER_ADMIN_EMAILS` | Who may create the first platform super admin at `/super/setup` (comma separated, default dv@dallaswebagency.us) |
+| `SUPER_SETUP_KEY` | One-time key for `/super/setup` (falls back to `CRON_SECRET`) |
+| `EMAIL_FROM` | Sending address; emails show the company's own name (Settings > Email design) |
 | `SMTP_URL`, `EMAIL_FROM` | Real emails (otherwise they're only logged) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google Calendar two-way sync (redirect URI: `<APP_URL>/api/google/callback`) |
 | `ANTHROPIC_API_KEY` (and optional `AI_MODEL`) | Instant AI prices from customer photos |

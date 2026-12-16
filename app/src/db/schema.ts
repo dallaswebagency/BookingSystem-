@@ -12,6 +12,10 @@ export const companies = pgTable('companies', {
   settings: jsonb('settings').$type<CompanySettings>().notNull(), // store options
   allowedOrigins: jsonb('allowed_origins').$type<string[]>().notNull().default([]),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  // Set by the platform super admin: a suspended company can't log in or take online bookings.
+  status: text('status').$type<'active' | 'suspended'>().notNull().default('active'),
+  suspendedReason: text('suspended_reason'),
+  suspendedAt: timestamp('suspended_at', { withTimezone: true }),
 });
 
 export interface Address { line1: string; unit?: string; city: string; postalCode: string }
@@ -68,6 +72,7 @@ export const sessions = pgTable('sessions', {
   id: text('id').primaryKey(), // random token, stored hashed would be nicer; sessions expire after 30 days
   userId: integer('user_id').notNull().references(() => users.id),
   impersonatorId: integer('impersonator_id'), // admin who used "log in as"
+  superAdminId: integer('super_admin_id'), // platform super admin who opened this company's dashboard
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
 });
 
@@ -403,3 +408,33 @@ export type Company = typeof companies.$inferSelect;
 export type User = typeof users.$inferSelect;
 export type Booking = typeof bookings.$inferSelect;
 export type Charge = typeof charges.$inferSelect;
+
+// Platform owner ("super admin"): sits above every company, has its own login at /super.
+export const superAdmins = pgTable('super_admins', {
+  id: serial('id').primaryKey(),
+  email: text('email').notNull().unique(),
+  name: text('name').notNull().default(''),
+  passwordHash: text('password_hash'),
+  inviteToken: text('invite_token'),
+  inviteExpires: timestamp('invite_expires', { withTimezone: true }),
+  active: boolean('active').notNull().default(true),
+  lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+export type SuperAdmin = typeof superAdmins.$inferSelect;
+
+export const superSessions = pgTable('super_sessions', {
+  id: text('id').primaryKey(),
+  superAdminId: integer('super_admin_id').notNull().references(() => superAdmins.id),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+});
+
+export const superAudit = pgTable('super_audit', {
+  id: serial('id').primaryKey(),
+  superAdminId: integer('super_admin_id'),
+  actorName: text('actor_name').notNull().default(''),
+  action: text('action').notNull(),
+  companyId: integer('company_id'),
+  details: jsonb('details').$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('super_audit_created').on(t.createdAt)]);

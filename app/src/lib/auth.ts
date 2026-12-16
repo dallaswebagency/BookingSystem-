@@ -18,11 +18,13 @@ export const hashPassword = (pw: string) => bcrypt.hash(pw, 10);
 export const checkPassword = (pw: string, hash: string | null) => (hash ? bcrypt.compare(pw, hash) : Promise.resolve(false));
 export const randomToken = (bytes = 24) => crypto.randomBytes(bytes).toString('base64url');
 
-export async function startSession(area: Area, userId: number, impersonatorId?: number) {
+export async function startSession(area: Area, userId: number, impersonatorId?: number, superAdminId?: number) {
   const db = await getDb();
   const id = randomToken(32);
-  await db.insert(schema.sessions).values({ id, userId, impersonatorId: impersonatorId ?? null, expiresAt: new Date(Date.now() + DAYS_30) });
-  (await cookies()).set(COOKIE[area], id, { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production' && process.env.COOKIE_INSECURE !== '1', path: '/', maxAge: DAYS_30 / 1000 });
+  // A super admin's visit to a company dashboard lasts 2 hours, not 30 days.
+  const life = superAdminId ? 2 * 3600_000 : DAYS_30;
+  await db.insert(schema.sessions).values({ id, userId, impersonatorId: impersonatorId ?? null, superAdminId: superAdminId ?? null, expiresAt: new Date(Date.now() + life) });
+  (await cookies()).set(COOKIE[area], id, { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production' && process.env.COOKIE_INSECURE !== '1', path: '/', maxAge: life / 1000 });
 }
 
 export async function endSession(area: Area) {
@@ -35,7 +37,7 @@ export async function endSession(area: Area) {
   jar.delete(COOKIE[area]);
 }
 
-export interface Ctx { user: User; company: Company; settings: ReturnType<typeof withDefaults>; impersonatorId: number | null }
+export interface Ctx { user: User; company: Company; settings: ReturnType<typeof withDefaults>; impersonatorId: number | null; superAdminId: number | null }
 
 export async function currentUser(area: Area): Promise<Ctx | null> {
   const id = (await cookies()).get(COOKIE[area])?.value;
@@ -47,7 +49,9 @@ export async function currentUser(area: Area): Promise<Ctx | null> {
     .where(and(eq(schema.sessions.id, id), gt(schema.sessions.expiresAt, new Date())));
   const r = rows[0];
   if (!r || !AREA_ROLES[area].includes(r.users.role) || !r.users.active || r.users.blocked) return null;
-  return { user: r.users, company: r.companies, settings: withDefaults(r.companies.settings), impersonatorId: r.sessions.impersonatorId };
+  // A suspended company is locked out, except for the super admin looking in.
+  if (r.companies.status === 'suspended' && !r.sessions.superAdminId) return null;
+  return { user: r.users, company: r.companies, settings: withDefaults(r.companies.settings), impersonatorId: r.sessions.impersonatorId, superAdminId: r.sessions.superAdminId };
 }
 
 export async function requireAdmin(): Promise<Ctx> {

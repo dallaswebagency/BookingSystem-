@@ -10,12 +10,21 @@ import { unreadTexts } from '@/lib/inbox';
 import { listLocations, adminLocationId } from '@/lib/locations';
 import { switchLocationAction } from './feature-actions';
 import { logoutAction } from '@/app/account-actions';
+import { exitCompanyAction } from '@/app/super/actions';
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
-  const { user, company } = await requireAdmin();
+  const { user, company, superAdminId } = await requireAdmin();
   const [unassigned, openLeads, unread, locations, locId] = await Promise.all([unassignedCount(company.id), openLeadCount(company.id), unreadTexts(company.id), listLocations(company.id, true), adminLocationId(user)]);
   const S = ({ children: c }: { children: React.ReactNode }) => <div className="mb-1 mt-4 px-3 text-[11px] font-semibold uppercase tracking-wider text-muted">{c}</div>;
   return (
+    <>
+    {superAdminId && (
+      <form action={exitCompanyAction} className="sticky top-0 z-[60] flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-slate-900 px-4 py-2 text-[13px] text-white">
+        <input type="hidden" name="id" value={company.id} />
+        <span>Platform admin view of <b>{company.name}</b>{company.status === 'suspended' ? ' (suspended)' : ''}. Changes are made as {fullName(user)}.</span>
+        <button className="rounded-md bg-white px-2.5 py-1 font-semibold text-slate-900">Back to platform admin</button>
+      </form>
+    )}
     <div className="flex min-h-screen">
       <aside className="sticky top-0 hidden h-screen w-60 shrink-0 overflow-y-auto border-r border-line bg-white px-3 py-4 lg:block">
         <Link href="/admin" className="mb-4 block px-3 text-[18px] font-bold text-brand-700">CleanBook</Link>
@@ -126,5 +135,6 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         />
       </Suspense>
     </div>
+    </>
   );
 }

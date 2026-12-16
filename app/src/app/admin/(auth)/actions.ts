@@ -10,13 +10,16 @@ export async function loginAction(_: unknown, fd: FormData) {
   const password = String(fd.get('password') ?? '');
   const db = await getDb();
   const users = await db.select().from(schema.users).where(and(eq(schema.users.email, email), inArray(schema.users.role, ['owner', 'staff'])));
+  let suspended = false;
   for (const u of users) {
     if (u.active && !u.blocked && (await checkPassword(password, u.passwordHash))) {
+      const [co] = await db.select().from(schema.companies).where(eq(schema.companies.id, u.companyId));
+      if (co?.status === 'suspended') { suspended = true; continue; }
       await startSession('admin', u.id);
       redirect('/admin');
     }
   }
-  return { error: 'Email or password is wrong.' };
+  return { error: suspended ? 'This account is paused. Please contact CleanBook support.' : 'Email or password is wrong.' };
 }
 
 export async function signupAction(_: unknown, fd: FormData) {

@@ -22,6 +22,7 @@ export async function withCompany(req: Request, key: string, fn: (company: Compa
   const company = await companyByKey(key);
   const headers = corsHeaders(company, req.headers.get('origin'));
   if (!company) return apiError('not_found', 'Unknown company.', 404, headers);
+  if (company.status === 'suspended') return apiError('paused', 'Online booking is paused right now. Please call us to book.', 403, headers);
   try {
     return await fn(company, headers);
   } catch (e) {

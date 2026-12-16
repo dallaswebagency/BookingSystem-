@@ -1,0 +1,74 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { and, desc, eq, inArray } from 'drizzle-orm';
+import { getDb, schema } from '@/db';
+import { companyRows } from '@/lib/super';
+import { fullName } from '@/lib/auth';
+import { PageHeader, Stat, Flash, StatusPill } from '@/components/ui';
+import { one, type SP } from '@/lib/params';
+import { openCompanyAction, ownerLinkAction, reactivateCompanyAction, suspendCompanyAction } from '../../../actions';
+
+export const metadata = { title: 'Company' };
+
+export default async function SuperCompany({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SP }) {
+  const id = Number((await params).id);
+  const sp = await searchParams;
+  const row = (await companyRows()).find((r) => r.id === id);
+  if (!row) notFound();
+  const db = await getDb();
+  const [company] = await db.select().from(schema.companies).where(eq(schema.companies.id, id));
+  const team = await db.select().from(schema.users).where(and(eq(schema.users.companyId, id), inArray(schema.users.role, ['owner', 'staff']))).orderBy(schema.users.id);
+  const recent = await db.select({ b: schema.bookings, c: schema.users }).from(schema.bookings).innerJoin(schema.users, eq(schema.bookings.customerId, schema.users.id))
+    .where(eq(schema.bookings.companyId, id)).orderBy(desc(schema.bookings.createdAt)).limit(8);
+  const log = await db.select().from(schema.superAudit).where(eq(schema.superAudit.companyId, id)).orderBy(desc(schema.superAudit.createdAt)).limit(10);
+  const cur = company.config.company.currency || 'USD';
+  const money = (c: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: cur }).format(c / 100);
+  const link = one(sp.link);
+  const base = (process.env.APP_URL || '').replace(/\/$/, '');
+  return (
+    <>
+      <Flash msg={one(sp.msg) || undefined} error={one(sp.error) || undefined} />
+      {link && <div className="mb-4 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-[13.5px]"><b>Link to send:</b> <input readOnly value={link} className="input mt-1 font-mono text-[12.5px]" /></div>}
+      <p className="mb-2"><Link href="/super" className="text-[14px] text-brand-700">&lsaquo; All companies</Link></p>
+      <PageHeader title={company.name}
+        sub={<span className="flex flex-wrap items-center gap-2">{company.status === 'suspended' ? <span className="pill bg-red-50 text-red-700">Suspended{company.suspendedReason ? `: ${company.suspendedReason}` : ''}</span> : <span className="pill bg-emerald-50 text-emerald-700">Active</span>}<span>Key {company.key} · joined {company.createdAt.toLocaleDateString()}</span></span>}
+        actions={<>
+          <form action={openCompanyAction}><input type="hidden" name="id" value={id} /><button className="btn-primary">Open their dashboard</button></form>
+          <a href={`${base}/book/${company.key}`} target="_blank" className="btn-ghost">Booking form</a>
+        </>} />
+      <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Stat label="Customers" value={row.customers} />
+        <Stat label="Active providers" value={row.providers} />
+        <Stat label="Bookings (30 days)" value={`${row.bookings30} of ${row.bookings}`} />
+        <Stat label="Cleaned (30 days)" value={money(row.revenue30)} />
+      </div>
+      <div className="grid gap-5 lg:grid-cols-2">
+        <section className="card p-5">
+          <h2 className="mb-3 text-[16px] font-semibold">Team logins</h2>
+          <ul className="divide-y divide-line">{team.map((u) => (
+            <li key={u.id} className="flex items-center justify-between gap-3 py-2"><span>{fullName(u)}<span className="block text-[12.5px] text-muted">{u.email}</span></span><span className="pill bg-canvas capitalize text-muted">{u.role}{!u.active ? ', removed' : !u.passwordHash ? ', invited' : ''}</span></li>
+          ))}</ul>
+          <form action={ownerLinkAction} className="mt-3"><input type="hidden" name="id" value={id} /><button className="btn-ghost">Make a password link for the owner</button></form>
+        </section>
+        <section className="card p-5">
+          <h2 className="mb-3 text-[16px] font-semibold">{company.status === 'suspended' ? 'Reactivate' : 'Suspend'}</h2>
+          {company.status === 'suspended'
+            ? <form action={reactivateCompanyAction} className="space-y-3"><input type="hidden" name="id" value={id} /><p className="text-muted">Suspended {company.suspendedAt?.toLocaleString()}. Reactivating lets the team log in and turns online booking back on.</p><button className="btn-primary">Reactivate company</button></form>
+            : <form action={suspendCompanyAction} className="space-y-3"><input type="hidden" name="id" value={id} /><p className="text-muted">The owner, staff and cleaners can&apos;t log in, and the booking form shows &quot;Online booking is paused&quot;. Nothing is deleted.</p>
+                <input name="reason" className="input" placeholder="Reason (for your records), e.g. unpaid subscription" /><button className="btn-danger">Suspend company</button></form>}
+        </section>
+        <section className="card overflow-hidden lg:col-span-2">
+          <h2 className="border-b border-line px-5 py-3 text-[16px] font-semibold">Latest bookings</h2>
+          {recent.length === 0 ? <p className="px-5 py-4 text-muted">No bookings yet.</p> : (
+            <table className="table"><thead><tr><th>Booked</th><th>Customer</th><th>Clean date</th><th>Status</th><th className="text-right">Total</th></tr></thead>
+              <tbody>{recent.map(({ b, c }) => <tr key={b.id}><td>{b.createdAt.toLocaleDateString()}</td><td>{fullName(c)}</td><td>{b.date}</td><td><StatusPill status={b.status} unassigned={!b.providerId} /></td><td className="text-right">{money(b.totalCents)}</td></tr>)}</tbody></table>
+          )}
+        </section>
+        <section className="card p-5 lg:col-span-2">
+          <h2 className="mb-3 text-[16px] font-semibold">Platform admin activity on this company</h2>
+          {log.length === 0 ? <p className="text-muted">Nothing yet.</p> : <ul className="space-y-1.5 text-[14px]">{log.map((l) => <li key={l.id}><b>{l.action}</b> by {l.actorName} <span className="text-muted">· {l.createdAt.toLocaleString()}</span></li>)}</ul>}
+        </section>
+      </div>
+    </>
+  );
+}
