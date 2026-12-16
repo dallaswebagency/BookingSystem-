@@ -49,9 +49,12 @@ export function searchWhere(q: string): SQL | undefined {
   );
 }
 
-export async function bookingsInRange(company: Company, from: string, to: string, providerIds?: (number | 'none')[]) {
+/** Extra filter when the admin is looking at one location. */
+export const locWhere = (locationId: number | null): SQL[] => (locationId ? [eq(schema.bookings.locationId, locationId)] : []);
+
+export async function bookingsInRange(company: Company, from: string, to: string, providerIds?: (number | 'none')[], locationId: number | null = null) {
   const b = schema.bookings;
-  const where: SQL[] = [gte(b.date, from), lte(b.date, to), inArray(b.status, ['scheduled', 'completed', 'pending_payment'])];
+  const where: SQL[] = [gte(b.date, from), lte(b.date, to), inArray(b.status, ['scheduled', 'completed', 'pending_payment']), ...locWhere(locationId)];
   if (providerIds?.length) {
     const ids = providerIds.filter((p): p is number => p !== 'none');
     const parts: SQL[] = [];

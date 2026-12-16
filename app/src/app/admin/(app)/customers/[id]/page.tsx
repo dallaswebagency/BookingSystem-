@@ -11,6 +11,8 @@ import { formatDate, moneyFor, selectionSummary } from '@/lib/format';
 import { one, type SP } from '@/lib/params';
 import { impersonateAction } from '../../actions';
 import { updatePersonAction, accessAction, inviteAction, passwordAction, creditAction } from '../../people-actions';
+import { addMembershipAction, cancelMembershipAction } from '../../feature-actions';
+import { phoneKey } from '@/lib/notify';
 
 export const metadata = { title: 'Customer' };
 
@@ -41,11 +43,15 @@ export default async function Customer({ params, searchParams }: { params: Promi
   ]);
   const avg = reviews.length ? (reviews.reduce((a, r) => a + r.rating, 0) / reviews.length).toFixed(1) : null;
   const base = `/admin/customers/${c.id}`;
+  const memberships = await db.select().from(schema.memberships).where(eq(schema.memberships.customerId, c.id)).orderBy(desc(schema.memberships.startedAt));
+  const member = memberships.find((m) => m.status === 'active' || m.status === 'past_due');
+  const hasCard = bookings.some((r) => r.b.stripePaymentMethod);
   const tabs = [
     { key: 'overview', label: 'Overview', href: base },
     { key: 'bookings', label: 'Bookings', href: `${base}?tab=bookings`, count: bookings.length },
     { key: 'profile', label: 'Profile', href: `${base}?tab=profile` },
     { key: 'credit', label: 'Credit & referrals', href: `${base}?tab=credit` },
+    { key: 'membership', label: member ? `Member: ${member.planName}` : 'Membership', href: `${base}?tab=membership` },
     { key: 'invoices', label: 'Invoices', href: `${base}?tab=invoices`, count: invoices.length },
     { key: 'account', label: 'Account', href: `${base}?tab=account` },
   ];
@@ -74,9 +80,10 @@ export default async function Customer({ params, searchParams }: { params: Promi
       <Flash msg={one(sp.msg) || undefined} error={one(sp.error) || undefined} />
       <PageHeader
         title={fullName(c)}
-        sub={<span className="flex flex-wrap items-center gap-2"><Avatar name={fullName(c)} />{c.email}{c.phone && <> · {c.phone}</>}{c.blocked && <span className="pill bg-red-50 text-red-700">Access blocked</span>}{c.profile.blockedFromBooking && <span className="pill bg-red-50 text-red-700">Can&apos;t book online</span>}{!c.active && <span className="pill bg-zinc-100">Deactivated</span>}{c.profile.deactivationRequested && c.active && <span className="pill bg-amber-50 text-amber-700">Asked to deactivate</span>}</span>}
+        sub={<span className="flex flex-wrap items-center gap-2"><Avatar name={fullName(c)} />{c.email}{c.phone && <> · {c.phone}</>}{c.blocked && <span className="pill bg-red-50 text-red-700">Access blocked</span>}{c.profile.blockedFromBooking && <span className="pill bg-red-50 text-red-700">Can&apos;t book online</span>}{!c.active && <span className="pill bg-zinc-100">Deactivated</span>}{member && <span className="pill bg-violet-50 text-violet-700">{member.planName} member{member.status === 'past_due' ? ' (payment due)' : ''}</span>}{c.profile.deactivationRequested && c.active && <span className="pill bg-amber-50 text-amber-700">Asked to deactivate</span>}</span>}
         actions={<>
           <form action={impersonateAction}><input type="hidden" name="userId" value={c.id} /><button className="btn-ghost">Log in as customer</button></form>
+          {c.phone && <Link href={`/admin/inbox/${phoneKey(c.phone)}`} className="btn-ghost">Texts</Link>}
           <Link href={`/admin/bookings/new?customer=${c.id}`} className="btn-primary">New booking</Link>
         </>}
       />
@@ -151,6 +158,29 @@ export default async function Customer({ params, searchParams }: { params: Promi
               {referred.length === 0 ? <p className="text-muted">None yet.</p> : <ul className="mt-1 space-y-1">{referred.map((r) => <li key={r.id}><Link href={`/admin/customers/${r.id}`} className="text-brand-700 hover:underline">{fullName(r)}</Link></li>)}</ul>}
             </div>
           </div>
+        </div>
+      )}
+
+      {tab === 'membership' && (
+        <div className="max-w-3xl space-y-5">
+          {member ? (
+            <section className="card space-y-2 p-5">
+              <h2 className="text-[16px] font-semibold">{member.planName}: {fmt(member.priceCents)} a month, {member.discountBps / 100}% off every clean</h2>
+              <p className="text-muted">Since {member.startedAt.toLocaleDateString()} · {member.billing === 'card' ? 'Card charged automatically' : 'Office collects payment'} · Next billing {member.nextBillingDate}{member.status === 'past_due' ? ` · Payment failed ${member.failures} time${member.failures === 1 ? '' : 's'}` : ''}</p>
+              <form action={cancelMembershipAction}><input type="hidden" name="id" value={member.id} /><button className="btn-danger btn-sm">Cancel membership</button></form>
+            </section>
+          ) : settings.memberships.plans.length ? (
+            <form action={addMembershipAction} className="card space-y-3 p-5">
+              <h2 className="text-[16px] font-semibold">Start a membership</h2>
+              <input type="hidden" name="customerId" value={c.id} />
+              <select name="planId" className="input max-w-sm">{settings.memberships.plans.map((pl) => <option key={pl.id} value={pl.id}>{pl.name}: ${pl.monthly}/month, {pl.discountPct}% off</option>)}</select>
+              <div className="flex flex-wrap gap-4"><label className="flex items-center gap-2"><input type="radio" name="billing" value="card" defaultChecked={hasCard} disabled={!hasCard} /> Charge their saved card now and monthly{!hasCard && ' (no card saved)'}</label>
+                <label className="flex items-center gap-2"><input type="radio" name="billing" value="manual" defaultChecked={!hasCard} /> Office collects (cash, invoice)</label></div>
+              <button className="btn-primary">Start membership</button>
+            </form>
+          ) : <p className="card p-5 text-muted">Set up plans in Settings &gt; Memberships.</p>}
+          {memberships.length > 0 && <div className="card overflow-x-auto"><table className="table"><thead><tr><th>Plan</th><th>Status</th><th>Payments</th><th>Started</th></tr></thead>
+            <tbody>{memberships.map((m) => <tr key={m.id}><td>{m.planName}</td><td className="capitalize">{m.status.replace('_', ' ')}</td><td>{m.payments.map((x, i) => <div key={i} className={x.ok ? '' : 'text-pink-700'}>{new Date(x.at).toLocaleDateString()} {fmt(x.cents)} {x.ok ? (x.manual ? '(office)' : 'paid') : `failed: ${x.error}`}</div>)}</td><td>{m.startedAt.toLocaleDateString()}</td></tr>)}</tbody></table></div>}
         </div>
       )}
 

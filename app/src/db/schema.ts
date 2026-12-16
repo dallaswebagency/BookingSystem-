@@ -28,6 +28,7 @@ export interface ProviderProfile {
   hours?: WeeklyHours;
   daysOff?: { date: string; note?: string }[];
   canGrabUnassigned?: boolean;
+  calendarBusy?: { s: string; e: string }[]; // filled at runtime from Google Calendar, never stored
 }
 export interface CustomerProfile {
   privateNote?: string;
@@ -40,6 +41,7 @@ export interface CustomerProfile {
   referredBy?: number;
   deactivationRequested?: string;
   homeNotes?: string; // access codes, pets, parking: shown to the cleaner on every job
+  winback?: { lastJob: string; sent: number[] }; // win-back messages already sent since their last job
 }
 
 export const users = pgTable('users', {
@@ -54,6 +56,7 @@ export const users = pgTable('users', {
   address: jsonb('address').$type<Address | null>(),
   active: boolean('active').notNull().default(true),
   blocked: boolean('blocked').notNull().default(false),
+  locationId: integer('location_id'), // providers and staff can belong to one location; null = all
   note: text('note').notNull().default(''),
   profile: jsonb('profile').$type<ProviderProfile & CustomerProfile>().notNull().default({}),
   inviteToken: text('invite_token'),
@@ -75,6 +78,7 @@ export interface BookingFlags {
   alertBeforeCharge?: boolean; waitlist?: boolean; remindedAt?: string; adminReminder?: string;
   couponCode?: string; couponCents?: number; dailyDiscountCents?: number; giftCardCode?: string; giftCardCents?: number; creditCents?: number; tipCents?: number;
   quoteToken?: string; quoteSentAt?: string; onTheWayAt?: string; etaMinutes?: number; skipped?: boolean; checklistId?: string; providerBonusCents?: number; cardLinkSentAt?: string;
+  memberCents?: number; locationAdjustCents?: number; rateReminderAt?: string; photoQuoteId?: number;
 }
 
 export const recurringSeries = pgTable('recurring_series', {
@@ -96,6 +100,7 @@ export const bookings = pgTable('bookings', {
   customerId: integer('customer_id').notNull().references(() => users.id),
   providerId: integer('provider_id').references(() => users.id),
   seriesId: integer('series_id').references(() => recurringSeries.id),
+  locationId: integer('location_id'),
   status: text('status').$type<BookingStatus>().notNull(),
   date: text('date').notNull(), // YYYY-MM-DD in the company's zone
   windowId: text('window_id').notNull(),
@@ -152,6 +157,8 @@ export const reviews = pgTable('reviews', {
   providerId: integer('provider_id'),
   rating: integer('rating').notNull(),
   comment: text('comment').notNull().default(''),
+  source: text('source').notNull().default('portal'), // portal | link (one-tap from email/SMS) | admin
+  googleClickedAt: timestamp('google_clicked_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -178,12 +185,16 @@ export const messages = pgTable('messages', {
   status: text('status').$type<'sent' | 'logged' | 'failed'>().notNull(),
   error: text('error'),
   bookingId: integer('booking_id'),
+  direction: text('direction').$type<'out' | 'in'>().notNull().default('out'),
+  peer: text('peer'), // last 10 digits of the other phone, groups texts into threads
+  userId: integer('user_id'),
+  readAt: timestamp('read_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [index('messages_company').on(t.companyId, t.createdAt)]);
+}, (t) => [index('messages_company').on(t.companyId, t.createdAt), index('messages_peer').on(t.companyId, t.peer)]);
 
 // ---------- Growth modules ----------
 
-export type LeadKind = 'abandoned' | 'cancelled' | 'poor_rating' | 'one_time' | 'contact' | 'manual' | 'applicant';
+export type LeadKind = 'abandoned' | 'cancelled' | 'poor_rating' | 'one_time' | 'contact' | 'manual' | 'applicant' | 'lapsed' | 'photo_quote';
 export interface LeadNote { at: string; by: string; text: string; step?: string }
 export const leads = pgTable('leads', {
   id: serial('id').primaryKey(),
@@ -288,6 +299,102 @@ export const jobMedia = pgTable('job_media', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+// ---------- Locations, memberships, calendars, push, photo quotes ----------
+
+export const locations = pgTable('locations', {
+  id: serial('id').primaryKey(),
+  companyId: integer('company_id').notNull().references(() => companies.id),
+  name: text('name').notNull(),
+  phone: text('phone').notNull().default(''),
+  email: text('email').notNull().default(''),
+  address: text('address').notNull().default(''),
+  postalPrefixes: jsonb('postal_prefixes').$type<string[]>().notNull().default([]),
+  priceAdjustBps: integer('price_adjust_bps').notNull().default(0), // +500 = 5% more, -500 = 5% less than the main price list
+  active: boolean('active').notNull().default(true),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export interface MembershipPayment { at: string; cents: number; ok: boolean; stripeId?: string; error?: string; manual?: boolean }
+export const memberships = pgTable('memberships', {
+  id: serial('id').primaryKey(),
+  companyId: integer('company_id').notNull().references(() => companies.id),
+  customerId: integer('customer_id').notNull().references(() => users.id),
+  planId: text('plan_id').notNull(),
+  planName: text('plan_name').notNull(),
+  priceCents: integer('price_cents').notNull(), // per month, locked when they join
+  discountBps: integer('discount_bps').notNull().default(0),
+  status: text('status').$type<'active' | 'past_due' | 'cancelled' | 'pending'>().notNull().default('pending'),
+  billing: text('billing').$type<'card' | 'manual'>().notNull().default('card'),
+  stripePaymentMethod: text('stripe_payment_method'),
+  nextBillingDate: text('next_billing_date'),
+  failures: integer('failures').notNull().default(0),
+  payments: jsonb('payments').$type<MembershipPayment[]>().notNull().default([]),
+  startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+  cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+}, (t) => [index('memberships_customer').on(t.companyId, t.customerId)]);
+
+export const calendarLinks = pgTable('calendar_links', {
+  id: serial('id').primaryKey(),
+  companyId: integer('company_id').notNull().references(() => companies.id),
+  userId: integer('user_id').notNull().references(() => users.id).unique(),
+  kind: text('kind').$type<'office' | 'provider'>().notNull(),
+  googleEmail: text('google_email').notNull().default(''),
+  calendarId: text('calendar_id').notNull().default('primary'),
+  refreshToken: text('refresh_token').notNull(),
+  accessToken: text('access_token'),
+  accessExpires: timestamp('access_expires', { withTimezone: true }),
+  busy: jsonb('busy').$type<{ s: string; e: string }[]>().notNull().default([]),
+  busyAt: timestamp('busy_at', { withTimezone: true }),
+  lastError: text('last_error'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const calendarEvents = pgTable('calendar_events', {
+  id: serial('id').primaryKey(),
+  linkId: integer('link_id').notNull().references(() => calendarLinks.id, { onDelete: 'cascade' }),
+  bookingId: integer('booking_id').notNull().references(() => bookings.id),
+  eventId: text('event_id').notNull(),
+  hash: text('hash').notNull(),
+}, (t) => [uniqueIndex('calendar_events_link_booking').on(t.linkId, t.bookingId)]);
+
+export const pushSubscriptions = pgTable('push_subscriptions', {
+  id: serial('id').primaryKey(),
+  companyId: integer('company_id').notNull(),
+  userId: integer('user_id').notNull().references(() => users.id),
+  endpoint: text('endpoint').notNull().unique(),
+  p256dh: text('p256dh').notNull(),
+  auth: text('auth').notNull(),
+  userAgent: text('user_agent').notNull().default(''),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Small app-wide values that are made once, like the Web Push keys. */
+export const appKeys = pgTable('app_keys', {
+  key: text('key').primaryKey(),
+  value: jsonb('value').$type<Record<string, string>>().notNull(),
+});
+
+export interface PhotoEstimate {
+  serviceId?: string; bedrooms?: number; bathrooms?: number; sqftBandId?: string; homeTypeId?: string;
+  extras?: { id: string; qty: number }[]; modifiers?: string[]; condition?: string; notes?: string; confidence?: 'low' | 'medium' | 'high';
+}
+export const photoQuotes = pgTable('photo_quotes', {
+  id: serial('id').primaryKey(),
+  companyId: integer('company_id').notNull().references(() => companies.id),
+  token: text('token').notNull().unique(),
+  photos: jsonb('photos').$type<{ mime: string; data: string }[]>().notNull(),
+  estimate: jsonb('estimate').$type<PhotoEstimate | null>(),
+  quoteCents: integer('quote_cents'),
+  mode: text('mode').$type<'ai' | 'office'>().notNull(),
+  error: text('error'),
+  leadId: integer('lead_id'),
+  bookingId: integer('booking_id'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type Location = typeof locations.$inferSelect;
+export type Membership = typeof memberships.$inferSelect;
+export type CalendarLink = typeof calendarLinks.$inferSelect;
 export type Lead = typeof leads.$inferSelect;
 export type Coupon = typeof coupons.$inferSelect;
 export type GiftCard = typeof giftCards.$inferSelect;

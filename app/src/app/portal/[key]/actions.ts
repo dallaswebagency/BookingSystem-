@@ -1,4 +1,5 @@
 'use server';
+import { recordRating } from '@/lib/reviews';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { and, eq } from 'drizzle-orm';
@@ -49,17 +50,8 @@ export async function rateAction(fd: FormData) {
   const { company, user, settings, b } = await own(key, id);
   const rating = Math.min(5, Math.max(1, Number(fd.get('rating')) || 0));
   if (b.status !== 'completed' || !rating) back(key, id, 'Pick a star rating.', true);
-  const db = await getDb();
-  const comment = str(fd, 'comment').slice(0, 2000);
-  await db.insert(schema.reviews).values({ companyId: company.id, bookingId: b.id, customerId: user.id, providerId: b.providerId, rating, comment })
-    .onConflictDoUpdate({ target: schema.reviews.bookingId, set: { rating, comment } });
-  await logActivity(company.id, user, 'Rated job', 'booking', b.id, { rating });
-  if (rating <= 3) {
-    const provider = b.providerId ? (await db.select().from(schema.users).where(eq(schema.users.id, b.providerId)))[0] : null;
-    await notifyAdmins(company, 'admin_poor_rating', { ...bookingVars(company, b, user, provider), rating: String(rating), review: comment }, b.id);
-    await leadFromCustomer(company, user, 'poor_rating', { bookingId: b.id, note: `${rating} stars: ${comment || 'no comment'}` });
-  }
-  const copy = rating >= settings.customer.reviewCopyMinStars && settings.general.googleReviewUrl ? '&copy=1' : '';
+  const r = await recordRating(company, b, user, rating, str(fd, 'comment'), 'portal');
+  const copy = r.askGoogle ? '&copy=1' : '';
   revalidatePath(`/portal/${key}`, 'layout');
   redirect(`/portal/${key}/bookings/${id}?msg=${encodeURIComponent('Thanks for rating us!')}${copy}`);
 }
@@ -147,4 +139,17 @@ export async function homeNotesAction(fd: FormData) {
   await db.update(schema.users).set({ profile: { ...user.profile, homeNotes: str(fd, 'homeNotes').slice(0, 2000) } }).where(eq(schema.users.id, user.id));
   await logActivity(company.id, user, 'Updated home notes', 'customer', user.id);
   redirect(`/portal/${key}/profile?msg=${encodeURIComponent('Home notes saved. Your cleaner sees them on every visit.')}`);
+}
+
+export async function cancelMyMembershipAction(fd: FormData) {
+  const key = str(fd, 'key');
+  const { company, user } = await requireCustomer(key);
+  const { activeMembership, cancelMembership } = await import('@/lib/memberships');
+  const m = await activeMembership(company.id, user.id);
+  if (m) {
+    await cancelMembership(company, m.id, user, 'Cancelled by customer');
+    await notifyAdmins(company, 'lead_follow_up', { subject: `Membership cancelled: ${user.firstName} ${user.lastName}`, message: `${user.firstName} ${user.lastName} (${user.email}) cancelled their ${m.planName} membership.` });
+  }
+  revalidatePath(`/portal/${key}`, 'layout');
+  redirect(`/portal/${key}/profile?msg=${encodeURIComponent('Your membership is cancelled. Upcoming visits are back at the regular price.')}`);
 }

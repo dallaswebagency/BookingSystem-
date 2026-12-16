@@ -3,12 +3,13 @@ import { NavLink } from '@/components/NavLink';
 
 const SECTIONS: [string, string, string][] = [
   ['Store options', 'general', 'General'], ['Store options', 'scheduling', 'Scheduling & time spots'], ['Store options', 'cancellation', 'Cancellations & policies'],
-  ['Store options', 'payments', 'Payments'], ['Store options', 'providers', 'Provider options'], ['Store options', 'customers', 'Customer options'],
+  ['Store options', 'payments', 'Payments'], ['Store options', 'providers', 'Provider options'], ['Store options', 'locations', 'Locations'],
   ['Industry & form', 'services', 'Services & pricing'], ['Industry & form', 'frequencies', 'Frequencies'], ['Industry & form', 'home', 'Rooms & home size'],
   ['Industry & form', 'extras', 'Extras & options'], ['Industry & form', 'areas', 'Service areas & tax'], ['Industry & form', 'checklists', 'Checklists'],
-  ['Growth', 'marketing', 'Referrals, gift cards, discounts'], ['Growth', 'leads', 'Leads & follow-ups'],
+  ['Growth', 'marketing', 'Referrals, gift cards, discounts'], ['Growth', 'leads', 'Leads & follow-ups'], ['Growth', 'winback', 'Win-back'],
+  ['Growth', 'memberships', 'Memberships'], ['Growth', 'photos', 'Photo quotes'], ['Growth', 'customers', 'Reviews & ratings'],
   ['Messages', 'notifications', 'Email & SMS templates'], ['Messages', 'sms', 'SMS (Twilio)'],
-  ['Booking form', 'form', 'Embed code & links'], ['Team', 'staff', 'Staff members'],
+  ['Booking form', 'form', 'Embed code & links'], ['Team', 'staff', 'Staff members'], ['Team', 'calendar', 'Google Calendar'],
 ];
 
 export default function SettingsLayout({ children }: { children: React.ReactNode }) {

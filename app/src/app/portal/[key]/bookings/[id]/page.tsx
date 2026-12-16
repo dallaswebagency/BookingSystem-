@@ -116,6 +116,8 @@ export default async function PortalBooking({ params, searchParams }: { params: 
               {b.quote.lines.map((l, i) => <Row key={i} k={l.label} v={fmt(l.cents)} />)}
               {b.priceAdjustCents !== 0 && <Row k="Adjustment" v={fmt(b.priceAdjustCents)} />}
               {!!b.flags.couponCents && <Row k={`Code ${b.flags.couponCode}`} v={`-${fmt(b.flags.couponCents)}`} />}
+              {!!b.flags.locationAdjustCents && <Row k="Area pricing" v={fmt(b.flags.locationAdjustCents)} />}
+              {!!b.flags.memberCents && <Row k="Member discount" v={`-${fmt(b.flags.memberCents)}`} />}
               {!!b.flags.dailyDiscountCents && <Row k="Day discount" v={`-${fmt(b.flags.dailyDiscountCents)}`} />}
               {!!b.flags.tipCents && <Row k="Tip" v={fmt(b.flags.tipCents)} />}
               <div className="mt-2 flex justify-between border-t border-line pt-2 font-semibold"><span>Total</span><span>{fmt(b.totalCents)}</span></div>

@@ -19,7 +19,8 @@ function Bars({ rows, fmt }: { rows: { label: string; value: number; sub?: strin
 }
 
 export default async function Reports({ searchParams }: { searchParams: SP }) {
-  const { company } = await requireAdmin();
+  const { company, user } = await requireAdmin();
+  const loc = await (await import('@/lib/locations')).adminLocationId(user);
   const sp = await searchParams;
   const t = today(company);
   const preset = one(sp.p);
@@ -29,7 +30,7 @@ export default async function Reports({ searchParams }: { searchParams: SP }) {
   const b = schema.bookings;
   const tz = company.config.company.timezone;
   const day = (col: unknown) => sql`(${col} at time zone ${tz})::date`;
-  const inRange = and(eq(b.companyId, company.id), gte(b.date, from), lte(b.date, to));
+  const inRange = and(eq(b.companyId, company.id), gte(b.date, from), lte(b.date, to), ...(loc ? [eq(b.locationId, loc)] : []));
   const fmt = moneyFor(company.config);
   const count = (n: number) => String(n);
   const [[k], byService, byFreq, byProvider, bySource, byDay, byWeek, [newCust], [leads], [coupon], [refs]] = await Promise.all([

@@ -8,7 +8,8 @@ import { creditBalance, referralCodeFor } from '@/lib/discounts';
 import { moneyFor } from '@/lib/format';
 import { one, type SP } from '@/lib/params';
 import { portalNav, PortalRight } from '../nav';
-import { profileAction, deactivateRequestAction, homeNotesAction } from '../actions';
+import { profileAction, deactivateRequestAction, homeNotesAction, cancelMyMembershipAction } from '../actions';
+import { activeMembership } from '@/lib/memberships';
 
 export const metadata = { title: 'Profile' };
 
@@ -21,6 +22,7 @@ export default async function Profile({ params, searchParams }: { params: Promis
   const [credit, ledger] = await Promise.all([creditBalance(company.id, user.id), db.select().from(schema.credits).where(and(eq(schema.credits.customerId, user.id), eq(schema.credits.companyId, company.id))).orderBy(desc(schema.credits.createdAt)).limit(20)]);
   const appUrl = (process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '');
   const share = `${appUrl}/book/${key}?ref=${referralCodeFor(user)}`;
+  const member = await activeMembership(company.id, user.id);
   return (
     <PublicShell company={company} nav={portalNav(key, 'profile')} right={<PortalRight k={key} name={user.firstName} impersonating={!!impersonatorId} />}>
       <Flash msg={one(sp.msg) || undefined} />
@@ -44,6 +46,20 @@ export default async function Profile({ params, searchParams }: { params: Promis
             <textarea name="homeNotes" rows={4} defaultValue={user.profile.homeNotes} className="input" />
             <button className="btn-ghost btn-sm">Save notes</button>
           </form>
+          {(member || settings.memberships.enabled) && (
+            <section className="card p-5">
+              {member ? <>
+                <h2 className="font-semibold">{member.planName} member</h2>
+                <p className="mt-1 text-muted">{member.discountBps / 100}% off every clean, {fmt(member.priceCents)} a month. Next billing {member.nextBillingDate}.</p>
+                {member.status === 'past_due' && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-amber-900">Your last payment didn&apos;t go through. We&apos;ll try again soon; call us if your card changed.</p>}
+                <form action={cancelMyMembershipAction} className="mt-3"><input type="hidden" name="key" value={key} /><button className="btn-ghost btn-sm">Cancel membership</button></form>
+              </> : <>
+                <h2 className="font-semibold">Save on every clean</h2>
+                <p className="mt-1 text-muted">Members get up to {Math.max(...settings.memberships.plans.map((p) => p.discountPct), 0)}% off every visit.</p>
+                <a href={`/member/${key}`} className="btn-primary btn-sm mt-3">See plans</a>
+              </>}
+            </section>
+          )}
           <section className="card p-5">
             <h2 className="font-semibold">Your credit: {fmt(credit)}</h2>
             <p className="mt-1 text-muted">Credit comes off your next visit automatically.</p>

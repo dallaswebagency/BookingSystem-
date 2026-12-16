@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { requireAdmin, fullName } from '@/lib/auth';
-import { folderWhere, listBookings, searchWhere, type Folder } from '@/lib/queries';
+import { folderWhere, listBookings, searchWhere, locWhere, type Folder } from '@/lib/queries';
+import { adminLocationId } from '@/lib/locations';
 import { PageHeader, StatusPill, PaymentPill, Empty } from '@/components/ui';
 import { formatDate, moneyFor, selectionSummary, time12 } from '@/lib/format';
 import { one, type SP } from '@/lib/params';
@@ -17,13 +18,14 @@ const TITLES: Record<Folder, [string, string]> = {
 };
 
 export default async function Bookings({ searchParams }: { searchParams: SP }) {
-  const { company, settings } = await requireAdmin();
+  const { company, settings, user } = await requireAdmin();
+  const loc = await adminLocationId(user);
   const sp = await searchParams;
   const folder = (one(sp.folder) || 'upcoming') as Folder;
   const q = one(sp.q);
   const { where, order } = folderWhere(company, folder);
   const s = searchWhere(q);
-  const rows = await listBookings(company.id, s ? [...where, s] : where, order, 300);
+  const rows = await listBookings(company.id, [...where, ...(s ? [s] : []), ...locWhere(loc)], order, 300);
   const fmt = moneyFor(company.config);
   const [title, sub] = TITLES[folder] ?? TITLES.all;
 

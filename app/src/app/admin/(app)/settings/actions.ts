@@ -136,6 +136,36 @@ export async function saveSettingsAction(fd: FormData) {
       break;
     }
     case 'providers': settings.provider = readFlat(fd, 'provider', settings.provider); break;
+    case 'winback': settings.winback = readFlat(fd, 'winback', settings.winback); settings.winback.coupon = normalizeCode(settings.winback.coupon); break;
+    case 'photos': settings.photoQuotes = readFlat(fd, 'photoQuotes', settings.photoQuotes); settings.photoQuotes.maxPhotos = Math.min(10, Math.max(1, settings.photoQuotes.maxPhotos)); break;
+    case 'memberships': {
+      settings.memberships.enabled = fd.get('memberships.enabled') === 'on';
+      settings.memberships.plans = ids(parse<{ id?: string; name: string; monthly: number; discountPct: number; perks: string }>(fd, 'plans').filter((p) => p.name?.trim()), (p) => p.name)
+        .map((p) => ({ id: p.id, name: p.name.trim(), monthly: Math.max(0, num(p.monthly)), discountPct: Math.min(90, Math.max(0, num(p.discountPct))), perks: String(p.perks ?? '').trim() }));
+      if (settings.memberships.enabled && !settings.memberships.plans.length) error = 'Add at least one plan.';
+      break;
+    }
+    case 'locations': {
+      const rows = parse<{ id?: string; name: string; prefixes: string; pct: number; phone: string; email: string; address: string; active: boolean }>(fd, 'locations').filter((r) => r.name?.trim());
+      const db = await getDb();
+      const existing = await db.select().from(schema.locations).where(eq(schema.locations.companyId, company.id));
+      const keep = new Set<number>();
+      for (const r of rows) {
+        const values = { name: r.name.trim(), postalPrefixes: String(r.prefixes ?? '').toUpperCase().split(/[\s,]+/).map((x) => x.replace(/[^A-Z0-9]/g, '')).filter(Boolean),
+          priceAdjustBps: Math.round(Math.max(-90, Math.min(200, num(r.pct))) * 100), phone: String(r.phone ?? '').trim(), email: String(r.email ?? '').trim(), address: String(r.address ?? '').trim(), active: r.active !== false };
+        const id = Number(r.id);
+        if (id && existing.some((e) => e.id === id)) { await db.update(schema.locations).set(values).where(eq(schema.locations.id, id)); keep.add(id); }
+        else { const [n] = await db.insert(schema.locations).values({ companyId: company.id, ...values }).returning(); keep.add(n.id); }
+      }
+      // Removed rows are switched off rather than deleted, so old bookings keep their location.
+      for (const e of existing) {
+        if (keep.has(e.id)) continue;
+        const [used] = await db.select({ id: schema.bookings.id }).from(schema.bookings).where(eq(schema.bookings.locationId, e.id)).limit(1);
+        if (used) { if (e.active) await db.update(schema.locations).set({ active: false }).where(eq(schema.locations.id, e.id)); }
+        else { await db.update(schema.users).set({ locationId: null }).where(eq(schema.users.locationId, e.id)); await db.delete(schema.locations).where(eq(schema.locations.id, e.id)); }
+      }
+      break;
+    }
     case 'customers': settings.customer = readFlat(fd, 'customer', settings.customer); break;
     case 'marketing': {
       settings.marketing = readFlat(fd, 'marketing', settings.marketing);

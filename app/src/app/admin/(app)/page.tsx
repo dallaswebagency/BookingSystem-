@@ -2,7 +2,8 @@ import Link from 'next/link';
 import { and, eq, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
 import { requireAdmin } from '@/lib/auth';
 import { getDb, schema } from '@/db';
-import { bookingsInRange, today } from '@/lib/queries';
+import { bookingsInRange, today, locWhere } from '@/lib/queries';
+import { adminLocationId } from '@/lib/locations';
 import { providersOf } from '@/lib/schedule';
 import { Calendar, rangeFor, type View } from '@/components/Calendar';
 import { PageHeader, Stat, Flash } from '@/components/ui';
@@ -15,12 +16,13 @@ export default async function Dashboard({ searchParams }: { searchParams: SP }) 
   const { company, settings, user } = await requireAdmin();
   const sp = await searchParams;
   const t = today(company);
+  const loc = await adminLocationId(user);
   const view = (one(sp.view) || settings.general.calendarDefault) as View;
   const date = one(sp.date) || t;
   const selected = many(sp.p);
   const { from, to } = rangeFor(view, date);
   const [rows, providers] = await Promise.all([
-    bookingsInRange(company, from, to, selected.map((s) => (s === 'none' ? 'none' : Number(s)))),
+    bookingsInRange(company, from, to, selected.map((s) => (s === 'none' ? 'none' : Number(s))), loc),
     providersOf(company.id),
   ]);
 
@@ -35,7 +37,7 @@ export default async function Dashboard({ searchParams }: { searchParams: SP }) 
     declined: sql<number>`count(*) filter (where ${b.paymentStatus} = 'declined')`,
     revenue: sql<number>`coalesce(sum(${b.totalCents}) filter (where ${b.date} >= ${monthStart} and ${b.date} <= ${t} and ${b.status} = 'completed'), 0)`,
     booked: sql<number>`coalesce(sum(${b.totalCents}) filter (where ${b.date} >= ${monthStart} and ${b.status} in ('scheduled','completed')), 0)`,
-  }).from(b).where(eq(b.companyId, company.id));
+  }).from(b).where(and(eq(b.companyId, company.id), ...locWhere(loc)));
   const fmt = moneyFor(company.config);
   const l = schema.leads;
   const [lead] = await db.select({

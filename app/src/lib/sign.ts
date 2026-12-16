@@ -15,3 +15,5 @@ export const cardLink = (key: string, ref: string) => `${appUrl()}/card/${key}/$
 export const quoteLink = (key: string, ref: string) => `${appUrl()}/q/${key}/${ref}?t=${sign('quote', ref)}`;
 export const calendarLink = (kind: 'pro' | 'company', id: number) => `${appUrl()}/ics/${kind}/${id}?t=${sign(`ics-${kind}`, String(id))}`;
 export const invoiceLink = (key: string, number: string, token: string) => `${appUrl()}/invoice/${key}/${number}?t=${token}`;
+export const rateLink = (key: string, ref: string, stars?: number) => `${appUrl()}/r/${key}/${ref}?t=${sign('rate', ref)}${stars ? `&s=${stars}` : ''}`;
+export const googleOAuthState = (userId: number, area: string) => `${userId}.${area}.${sign('gcal', `${userId}.${area}`)}`;

@@ -45,6 +45,19 @@ No database setup is needed to try it: without `DATABASE_URL` it uses an embedde
 
 A live total with a full breakdown stays visible on every step, plus the recurring price after the first visit.
 
+## Optional environment variables
+
+| Variable | Turns on |
+| --- | --- |
+| `DATABASE_URL` or `POSTGRES_URL` | Postgres (required on Vercel; Neon works) |
+| `APP_SECRET`, `CRON_SECRET` | Signed links and the cron endpoint |
+| `SMTP_URL`, `EMAIL_FROM` | Real emails (otherwise they're only logged) |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google Calendar two-way sync (redirect URI: `<APP_URL>/api/google/callback`) |
+| `ANTHROPIC_API_KEY` (and optional `AI_MODEL`) | Instant AI prices from customer photos |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Your own Web Push keys (otherwise made once and stored in the database) |
+
+Twilio and Stripe keys are entered per company in Settings, not as environment variables.
+
 ## Commands
 
 ```bash

@@ -10,7 +10,7 @@ interface Body {
   selection: Selection; date: string; windowId: string;
   customer: { firstName: string; lastName: string; email: string; phone: string; address: string; unit?: string; city: string; postalCode: string; access: string; notes?: string };
   consent: { terms: boolean; marketing: boolean }; idempotencyKey: string; source?: { url: string; referrer?: string; utm?: Record<string, string> };
-  website?: string; waitlist?: boolean; couponCode?: string; giftCardCode?: string; referralCode?: string; sessionKey?: string;
+  website?: string; waitlist?: boolean; photoQuoteToken?: string; couponCode?: string; giftCardCode?: string; referralCode?: string; sessionKey?: string;
 }
 
 export async function OPTIONS(req: Request, { params }: { params: Promise<{ key: string }> }) {
@@ -38,6 +38,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ key: st
       source: { channel: 'form', url: body.source?.url, referrer: body.source?.referrer, utm: body.source?.utm },
     }, null);
 
+    if (created && body.photoQuoteToken) await (await import('@/lib/photoquote')).attachPhotoQuote(company, body.photoQuoteToken, booking.id).catch(() => undefined);
     // A card is collected after the booking is saved. If the customer closes the tab, the booking still exists
     // and the admin sees it with no card on file.
     const db = await getDb();

@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, eq, isNull, lt, or } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lt, or } from 'drizzle-orm';
 import { getDb, schema } from '@/db';
 import type { Company, Lead, LeadKind, LeadNote, User } from '@/db/schema';
 import { withDefaults } from './settings';
@@ -14,6 +14,8 @@ export const LEAD_KINDS: { kind: LeadKind; label: string; hint: string }[] = [
   { kind: 'cancelled', label: 'Cancelled bookings', hint: 'Customers who cancelled. Try to save or reschedule them.' },
   { kind: 'poor_rating', label: 'Poor ratings', hint: '3 stars or lower. Call, fix it, and keep the customer.' },
   { kind: 'one_time', label: 'One-time to recurring', hint: 'Finished a one-time clean. Offer a recurring plan.' },
+  { kind: 'lapsed', label: 'Lapsed customers', hint: 'Have not booked in a while. Win-back messages went out; give them a call too.' },
+  { kind: 'photo_quote', label: 'Photo quotes', hint: 'Sent photos of their home for a price. Check the estimate and reply fast.' },
   { kind: 'contact', label: 'Contact form', hint: 'Questions and quote requests from your website.' },
   { kind: 'manual', label: 'Added by office', hint: 'Leads you added yourself.' },
 ];
@@ -83,7 +85,7 @@ export async function markBooked(company: Company, sessionKey: string | undefine
   const db = await getDb();
   const conds = [eq(schema.leads.email, email.toLowerCase())];
   if (sessionKey) conds.push(eq(schema.leads.sessionKey, sessionKey));
-  const rows = await db.select().from(schema.leads).where(and(eq(schema.leads.companyId, company.id), eq(schema.leads.kind, 'abandoned'), eq(schema.leads.status, 'open'), or(...conds)));
+  const rows = await db.select().from(schema.leads).where(and(eq(schema.leads.companyId, company.id), inArray(schema.leads.kind, ['abandoned', 'lapsed', 'photo_quote', 'contact']), eq(schema.leads.status, 'open'), or(...conds)));
   for (const l of rows) {
     await db.update(schema.leads).set({ status: 'won', bookingId, notes: [...l.notes, { at: new Date().toISOString(), by: 'System', text: 'Booked.' }], updatedAt: new Date() }).where(eq(schema.leads.id, l.id));
   }

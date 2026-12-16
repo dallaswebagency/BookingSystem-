@@ -5,7 +5,7 @@ import type { Booking, Company, User } from '@/db/schema';
 import { withDefaults } from './settings';
 import { duration, longDate, moneyFor, selectionSummary, windowLabel } from './format';
 import { fullName } from './auth';
-import { cardLink, quoteLink } from './sign';
+import { cardLink, quoteLink, rateLink } from './sign';
 
 // Email and SMS templates with short codes like {{customer_first_name}}.
 // Each template can be switched off or rewritten per company (Settings > Notifications).
@@ -28,7 +28,19 @@ export const TEMPLATES: Template[] = [
     body: 'Hi {{customer_first_name}},\n\nA quick reminder that we arrive {{booking_date}} between {{booking_time}}.\n\n{{booking_details}}\n\nNeed to change something? {{portal_link}}',
     sms: 'Reminder from {{company_name}}: we arrive {{booking_date}}, {{booking_time}}. Reply or call {{company_phone}} with questions.' },
   { key: 'customer_rate_us', audience: 'customer', name: 'Rate us after the job', subject: 'How did we do?',
-    body: 'Hi {{customer_first_name}},\n\nThanks for having us. How was your clean today? It takes 10 seconds:\n{{rate_link}}' },
+    body: 'Hi {{customer_first_name}},\n\nThanks for having us. How was your clean today? Tap a rating, it takes 5 seconds:\n\n{{rate_stars}}',
+    sms: 'Thanks for choosing {{company_name}}! How was your clean? Tap to rate: {{rate_link}}' },
+  { key: 'customer_rate_reminder', audience: 'customer', name: 'Rating reminder (not rated yet)', subject: 'Quick favour: how was your clean?',
+    body: 'Hi {{customer_first_name}},\n\nWe would love to hear how your clean on {{booking_date}} went. One tap is all it takes:\n\n{{rate_stars}}',
+    sms: '{{company_name}}: how did we do on {{booking_date}}? Tap to rate: {{rate_link}}' },
+  { key: 'customer_win_back', audience: 'customer', name: 'Win-back (lapsed customer)', subject: 'We miss you at {{company_name}}', body: '{{message}}', sms: '{{message}}' },
+  { key: 'customer_membership_started', audience: 'customer', name: 'Membership started', subject: 'Welcome to {{plan_name}}',
+    body: 'Hi {{customer_first_name}},\n\nYou are now a {{plan_name}} member of {{company_name}} for {{plan_price}} a month. You get {{plan_discount}} off every clean, applied automatically.\n\nManage your plan: {{portal_link}}' },
+  { key: 'customer_membership_receipt', audience: 'customer', name: 'Membership renewed', subject: 'Your {{plan_name}} membership renewed',
+    body: 'Hi {{customer_first_name}},\n\nWe charged {{plan_price}} for this month of your {{plan_name}} membership. Thanks for being a member!\n\n{{portal_link}}' },
+  { key: 'customer_membership_failed', audience: 'customer', name: 'Membership payment failed', subject: 'Please update your card for {{plan_name}}',
+    body: 'Hi {{customer_first_name}},\n\nWe could not charge {{plan_price}} for your {{plan_name}} membership ({{error}}). Please update your card here: {{portal_link}}',
+    sms: '{{company_name}}: your membership payment did not go through. Update your card: {{portal_link}}' },
   { key: 'customer_receipt', audience: 'customer', name: 'Receipt after charge', subject: 'Receipt for booking {{booking_ref}}',
     body: 'Hi {{customer_first_name}},\n\nWe charged {{charge_amount}} for your visit on {{booking_date}}.\n\n{{booking_details}}\n\nThank you!' },
   { key: 'customer_card_declined', audience: 'customer', name: 'Card declined', subject: 'Payment for booking {{booking_ref}} did not go through',
@@ -75,6 +87,16 @@ export const TEMPLATES: Template[] = [
     body: '{{lead_name}} ({{lead_email}}, {{lead_phone}}) sent:\n\n{{lead_message}}\n\nOpen: {{lead_link}}' },
   { key: 'admin_gift_card', audience: 'admin', name: 'Gift card sold', subject: 'Gift card sold: {{gift_amount}}',
     body: '{{purchaser_name}} bought a {{gift_amount}} gift card for {{recipient_name}}. Code {{gift_code}}.' },
+  { key: 'admin_sms_received', audience: 'admin', name: 'New text message from a customer', subject: 'Text from {{from_name}}',
+    body: '{{from_name}} ({{from_phone}}) texted:\n\n"{{text}}"\n\nReply from your inbox: {{inbox_link}}' },
+  { key: 'admin_photo_quote', audience: 'admin', name: 'Photo quote request', subject: 'Photo quote: {{lead_name}}',
+    body: '{{lead_name}} ({{lead_email}}, {{lead_phone}}) sent {{photo_count}} photos of their home.\n\n{{estimate}}\n\nOpen: {{lead_link}}' },
+  { key: 'admin_membership_started', audience: 'admin', name: 'New member', subject: 'New {{plan_name}} member: {{customer_name}}',
+    body: '{{customer_name}} joined {{plan_name}} at {{plan_price}} a month.' },
+  { key: 'admin_membership_manual', audience: 'admin', name: 'Membership due (paid by cash/invoice)', subject: 'Collect {{plan_price}} from {{customer_name}}',
+    body: '{{customer_name}} is on {{plan_name}}, billed by the office. This month\'s {{plan_price}} is due.' },
+  { key: 'admin_membership_failed', audience: 'admin', name: 'Membership payment failed', subject: 'Membership payment failed: {{customer_name}}',
+    body: 'Charging {{plan_price}} for {{customer_name}} ({{plan_name}}) failed: {{error}}. The plan {{status}}.' },
   { key: 'admin_poor_rating', audience: 'admin', name: 'Poor rating (3 stars or lower)', subject: '{{rating}} star rating from {{customer_name}}',
     body: '{{customer_name}} rated booking {{booking_ref}} {{rating}}/5.\n\n"{{review}}"\n\nProvider: {{provider_name}}\n{{admin_link}}' },
 ];
@@ -105,7 +127,8 @@ export function bookingVars(company: Company, b: Booking, customer?: User | null
     customer_first_name: customer?.firstName ?? '', customer_name: customer ? fullName(customer) : '', customer_email: customer?.email ?? '', customer_phone: customer?.phone ?? '',
     provider_first_name: provider?.firstName ?? '', provider_name: provider ? fullName(provider) : 'Unassigned',
     portal_link: `${appUrl()}/portal/${company.key}`, pro_link: `${appUrl()}/pro/${company.key}`, admin_link: `${appUrl()}/admin/bookings/${b.id}`,
-    rate_link: `${appUrl()}/portal/${company.key}/bookings/${b.id}?rate=1`,
+    rate_link: rateLink(company.key, b.reference),
+    rate_stars: [5, 4, 3, 2, 1].map((n) => `${'★'.repeat(n)}${'☆'.repeat(5 - n)}  ${['', 'Poor', 'Not great', 'Okay', 'Good', 'Loved it'][n]}: ${rateLink(company.key, b.reference, n)}`).join('\n'),
     card_link: cardLink(company.key, b.reference), quote_link: quoteLink(company.key, b.reference), book_link: `${appUrl()}/book/${company.key}`,
     cancel_reason: b.cancelReason ?? '', cancel_fee_line: b.cancelFeeCents ? ` A cancellation fee of ${fmt(b.cancelFeeCents)} applies.` : '',
   };
@@ -116,7 +139,7 @@ const fill = (text: string, vars: Record<string, string>) => text.replace(/\{\{(
 export const SHORT_CODES = [
   'company_name', 'company_phone', 'company_email', 'booking_ref', 'booking_date', 'booking_time', 'booking_city', 'booking_total', 'booking_details',
   'customer_first_name', 'customer_name', 'customer_email', 'customer_phone', 'provider_first_name', 'provider_name',
-  'portal_link', 'pro_link', 'admin_link', 'rate_link', 'card_link', 'quote_link', 'invoice_link', 'invoice_number', 'invoice_total', 'book_link', 'gift_code', 'credit_amount', 'set_password_link', 'cancel_reason', 'cancel_fee_line', 'charge_amount', 'rating', 'review',
+  'portal_link', 'pro_link', 'admin_link', 'rate_link', 'rate_stars', 'location_name', 'card_link', 'quote_link', 'invoice_link', 'invoice_number', 'invoice_total', 'book_link', 'gift_code', 'credit_amount', 'set_password_link', 'cancel_reason', 'cancel_fee_line', 'charge_amount', 'rating', 'review',
 ];
 
 async function sendEmail(to: string, subject: string, body: string, replyTo?: string): Promise<{ status: 'sent' | 'logged' | 'failed'; error?: string }> {
@@ -129,7 +152,9 @@ async function sendEmail(to: string, subject: string, body: string, replyTo?: st
   } catch (e) { return { status: 'failed', error: (e as Error).message }; }
 }
 
-async function sendSms(company: Company, to: string, body: string): Promise<{ status: 'sent' | 'logged' | 'failed'; error?: string }> {
+export const phoneKey = (p: string) => p.replace(/\D/g, '').slice(-10);
+
+export async function sendSms(company: Company, to: string, body: string): Promise<{ status: 'sent' | 'logged' | 'failed'; error?: string }> {
   const { twilioSid, twilioToken, from } = withDefaults(company.settings).sms;
   if (!twilioSid || !twilioToken || !from) return { status: 'logged' };
   try {
@@ -143,7 +168,7 @@ async function sendSms(company: Company, to: string, body: string): Promise<{ st
 }
 
 /** Send one template to one person (email, and SMS when the template has an SMS version and it's switched on). */
-export async function notify(company: Company, key: string, to: { email?: string; phone?: string; smsOptIn?: boolean }, vars: Record<string, string>, bookingId?: number) {
+export async function notify(company: Company, key: string, to: { email?: string; phone?: string; smsOptIn?: boolean; userId?: number }, vars: Record<string, string>, bookingId?: number) {
   const t = templateByKey(key);
   const settings = withDefaults(company.settings);
   const cfg = Object.assign({ email: true, sms: !!t.sms }, settings.notifications[key] ?? {}) as { email: boolean; sms: boolean; subject?: string; body?: string };
@@ -156,7 +181,14 @@ export async function notify(company: Company, key: string, to: { email?: string
   if (cfg.sms && t.sms && to.phone && to.smsOptIn !== false) {
     const body = fill(t.sms, vars);
     const r = await sendSms(company, to.phone, body);
-    await db.insert(schema.messages).values({ companyId: company.id, channel: 'sms', template: key, to: to.phone, body, status: r.status, error: r.error ?? null, bookingId: bookingId ?? null });
+    await db.insert(schema.messages).values({ companyId: company.id, channel: 'sms', template: key, to: to.phone, body, status: r.status, error: r.error ?? null, bookingId: bookingId ?? null, peer: phoneKey(to.phone), userId: to.userId ?? null });
+  }
+  // Providers also get a push alert on their phone when they've installed the staff app.
+  if (t.audience === 'provider' && to.userId && (cfg.email || cfg.sms)) {
+    const { pushToUser } = await import('./push');
+    const title = fill(t.subject, vars);
+    const url = bookingId ? `/pro/${company.key}/jobs/${bookingId}` : `/pro/${company.key}`;
+    await pushToUser(to.userId, { title, body: fill(t.sms ?? t.subject, vars), url, tag: bookingId ? `job-${bookingId}` : key }).catch(() => undefined);
   }
 }
 
@@ -174,9 +206,13 @@ export async function notifyBooking(company: Company, b: Booking, events: { cust
   const [customer] = await db.select().from(schema.users).where(eq(schema.users.id, b.customerId));
   const provider = b.providerId ? (await db.select().from(schema.users).where(eq(schema.users.id, b.providerId)))[0] : null;
   const vars = { ...bookingVars(company, b, customer, provider), ...extra };
+  if (b.locationId) {
+    const [loc] = await db.select().from(schema.locations).where(eq(schema.locations.id, b.locationId));
+    if (loc) Object.assign(vars, { location_name: loc.name, ...(loc.phone ? { company_phone: loc.phone } : {}), ...(loc.email ? { company_email: loc.email } : {}) });
+  }
   if (events.customer && customer && !b.flags.noCustomerEmails && customer.profile.emailOptIn !== false)
-    await notify(company, events.customer, { email: customer.email, phone: customer.phone, smsOptIn: customer.profile.smsOptIn }, vars, b.id);
+    await notify(company, events.customer, { email: customer.email, phone: customer.phone, smsOptIn: customer.profile.smsOptIn, userId: customer.id }, vars, b.id);
   if (events.provider && provider && !b.flags.noProviderEmails)
-    await notify(company, events.provider, { email: provider.email, phone: provider.phone }, vars, b.id);
+    await notify(company, events.provider, { email: provider.email, phone: provider.phone, userId: provider.id }, vars, b.id);
   if (events.admin) await notifyAdmins(company, events.admin, vars, b.id);
 }

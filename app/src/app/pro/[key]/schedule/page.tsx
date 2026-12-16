@@ -4,8 +4,11 @@ import { Flash } from '@/components/ui';
 import { WEEKDAYS } from '@/lib/format';
 import { one, type SP } from '@/lib/params';
 import { proNav, ProRight } from '../nav';
-import { proHoursAction } from '../actions';
+import { proHoursAction, proDisconnectCalendarAction } from '../actions';
 import { calendarLink } from '@/lib/sign';
+import { and, eq } from 'drizzle-orm';
+import { getDb, schema } from '@/db';
+import { googleConfigured } from '@/lib/gcal';
 
 export const metadata = { title: 'My hours' };
 
@@ -15,6 +18,8 @@ export default async function ProSchedule({ params, searchParams }: { params: Pr
   const sp = await searchParams;
   const p = user.profile;
   const canEdit = settings.provider.canEditHours;
+  const db = await getDb();
+  const [gcal] = await db.select().from(schema.calendarLinks).where(and(eq(schema.calendarLinks.companyId, company.id), eq(schema.calendarLinks.userId, user.id)));
   return (
     <PublicShell company={company} nav={proNav(key, 'schedule', settings.scheduling.providersSeeUnassigned)} right={<ProRight k={key} name={user.firstName} impersonating={!!impersonatorId} />}>
       <Flash msg={one(sp.msg) || undefined} error={one(sp.error) || undefined} />
@@ -32,6 +37,18 @@ export default async function ProSchedule({ params, searchParams }: { params: Pr
         </fieldset>
         {canEdit && <button className="btn-primary">Save</button>}
       </form>
+      {googleConfigured() && <section className="card mt-5 p-5">
+        <h2 className="font-semibold">Google Calendar</h2>
+        {gcal ? <>
+          <p className="mt-1">Connected to <b>{gcal.googleEmail || 'your Google account'}</b>. Your jobs show up there, and your own events (appointments, school runs) block those times so you aren&apos;t booked then.</p>
+          {gcal.lastError && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-amber-900">Last sync problem: {gcal.lastError}</p>}
+          <p className="mt-2 text-[13px] text-muted">{gcal.busy.length} busy time{gcal.busy.length === 1 ? '' : 's'} found in the next 60 days{gcal.busyAt ? `, checked ${gcal.busyAt.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : ''}.</p>
+          <form action={proDisconnectCalendarAction} className="mt-3"><input type="hidden" name="key" value={key} /><button className="btn-ghost btn-sm">Disconnect</button></form>
+        </> : <>
+          <p className="mt-1 text-muted">Connect your Google Calendar: your jobs appear on it automatically, and anything you put in it blocks that time for new jobs.</p>
+          <a href="/api/google/connect?area=pro" className="btn-primary mt-3">Connect Google Calendar</a>
+        </>}
+      </section>}
       <section className="card mt-5 p-5">
         <h2 className="font-semibold">Put your jobs in your phone&apos;s calendar</h2>
         <p className="mt-1 text-muted">In Google Calendar choose Other calendars, then From URL. On iPhone: Settings, Calendar, Accounts, Add subscribed calendar. Paste this link:</p>

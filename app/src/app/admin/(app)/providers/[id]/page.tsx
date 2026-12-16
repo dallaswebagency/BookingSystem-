@@ -11,6 +11,8 @@ import { addDays, formatDate, moneyFor, selectionSummary, windowLabel, WEEKDAYS,
 import { withDefaults } from '@/lib/settings';
 import { one, type SP } from '@/lib/params';
 import { impersonateAction } from '../../actions';
+import { assignLocationAction, disconnectCalendarAction } from '../../feature-actions';
+import { listLocations } from '@/lib/locations';
 import { updatePersonAction, accessAction, inviteAction, passwordAction, providerScheduleAction, providerServicesAction } from '../../people-actions';
 
 export const metadata = { title: 'Provider' };
@@ -37,6 +39,7 @@ export default async function Provider({ params, searchParams }: { params: Promi
       .from(b).where(and(eq(b.providerId, p.id), eq(b.status, 'completed'), gte(b.date, from), lte(b.date, to))),
     db.select({ week: sql<number>`count(*) filter (where ${b.status} = 'scheduled' and ${b.date} between ${t} and ${addDays(t, 6)})`, done: sql<number>`count(*) filter (where ${b.status} = 'completed')`, cancelled: sql<number>`count(*) filter (where ${b.status} = 'cancelled')` }).from(b).where(eq(b.providerId, p.id)),
   ]);
+  const [locations, [gcal]] = await Promise.all([listLocations(company.id), db.select().from(schema.calendarLinks).where(eq(schema.calendarLinks.userId, p.id))]);
   const avg = reviews.length ? (reviews.reduce((a, r) => a + r.r.rating, 0) / reviews.length).toFixed(1) : '–';
   const base = `/admin/providers/${p.id}`;
   const tabs = [
@@ -67,6 +70,12 @@ export default async function Provider({ params, searchParams }: { params: Promi
         <Stat label="Jobs done" value={Number(stats.done)} />
         <Stat label="Average rating" value={`${avg} ★`} href={`${base}?tab=reviews`} />
         <Stat label="Cancelled on them" value={Number(stats.cancelled)} />
+      </div>
+      <div className="mb-5 flex flex-wrap gap-3">
+        {locations.length > 0 && <form action={assignLocationAction} className="card flex items-center gap-2 px-4 py-2.5"><span className="text-muted">Location</span><input type="hidden" name="userId" value={p.id} /><input type="hidden" name="back" value={base} />
+          <select name="locationId" defaultValue={p.locationId ?? ''} className="input w-auto py-1"><option value="">Any location</option>{locations.map((l) => <option key={l.id} value={l.id}>{l.name}{l.active ? '' : ' (off)'}</option>)}</select><button className="btn-ghost btn-sm">Save</button></form>}
+        <div className="card flex items-center gap-2 px-4 py-2.5"><span className="text-muted">Google Calendar</span>{gcal ? <><b>{gcal.googleEmail || 'Connected'}</b><span className="text-[13px] text-muted">{gcal.busy.length} busy times{gcal.lastError ? `, problem: ${gcal.lastError}` : ''}</span>
+          <form action={disconnectCalendarAction}><input type="hidden" name="userId" value={p.id} /><input type="hidden" name="back" value={base} /><button className="btn-ghost btn-sm">Disconnect</button></form></> : <span>Not connected (they connect it from My hours in the staff app)</span>}</div>
       </div>
       <Tabs items={tabs} current={tab} />
 

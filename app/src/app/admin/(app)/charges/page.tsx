@@ -2,7 +2,8 @@ import Link from 'next/link';
 import { and, desc, eq, inArray, or, gt, sql } from 'drizzle-orm';
 import { requireAdmin, fullName } from '@/lib/auth';
 import { getDb, schema } from '@/db';
-import { listBookings } from '@/lib/queries';
+import { listBookings, locWhere } from '@/lib/queries';
+import { adminLocationId } from '@/lib/locations';
 import { PageHeader, Tabs, PaymentPill, Empty, Flash } from '@/components/ui';
 import { formatDate, moneyFor } from '@/lib/format';
 import { one, type SP } from '@/lib/params';
@@ -11,7 +12,8 @@ import { bulkChargeAction, chargeAction, voidAction } from '../actions';
 export const metadata = { title: 'Booking charges' };
 
 export default async function Charges({ searchParams }: { searchParams: SP }) {
-  const { company, settings } = await requireAdmin();
+  const { company, settings, user } = await requireAdmin();
+  const loc = await adminLocationId(user);
   const sp = await searchParams;
   const tab = one(sp.tab) || 'pending';
   const b = schema.bookings;
@@ -24,7 +26,7 @@ export default async function Charges({ searchParams }: { searchParams: SP }) {
     pending: sql<number>`count(*) filter (where (${b.status} = 'completed' or (${b.status} = 'cancelled' and ${b.cancelFeeCents} > 0)) and ${b.paymentStatus} in ('unpaid','held'))`,
     declined: sql<number>`count(*) filter (where ${b.paymentStatus} = 'declined')`,
     holds: sql<number>`count(*) filter (where ${b.paymentStatus} = 'held')`,
-  }).from(b).where(eq(b.companyId, company.id));
+  }).from(b).where(and(eq(b.companyId, company.id), ...locWhere(loc)));
 
   const tabs = [
     { key: 'pending', label: 'Ready to charge', href: '/admin/charges?tab=pending', count: Number(counts.pending) },
@@ -55,7 +57,7 @@ export default async function Charges({ searchParams }: { searchParams: SP }) {
     );
   } else {
     const where = tab === 'declined' ? [eq(b.paymentStatus, 'declined')] : tab === 'holds' ? [eq(b.paymentStatus, 'held')] : pendingWhere;
-    const rows = await listBookings(company.id, where, 'desc', 300);
+    const rows = await listBookings(company.id, [...where, ...locWhere(loc)], 'desc', 300);
     body = rows.length === 0 ? <Empty>{tab === 'pending' ? 'Nothing waiting to be charged.' : tab === 'declined' ? 'No declined payments.' : 'No card holds right now.'}</Empty> : (
       <form action={bulkChargeAction}>
         <input type="hidden" name="back" value={base} />

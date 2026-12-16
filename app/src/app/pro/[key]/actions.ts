@@ -140,3 +140,12 @@ export async function proHoursAction(fd: FormData) {
   await logActivity(company.id, user, 'Changed own schedule', 'provider', user.id);
   redirect(`/pro/${key}/schedule?msg=Saved.`);
 }
+
+export async function proDisconnectCalendarAction(fd: FormData) {
+  const key = str(fd, 'key');
+  const { company, user } = await requireProvider(key);
+  const { disconnectCalendar } = await import('@/lib/gcal');
+  await disconnectCalendar(company, user.id);
+  await logActivity(company.id, user, 'Disconnected Google Calendar', 'provider', user.id);
+  redirect(`/pro/${key}/schedule?msg=${encodeURIComponent('Google Calendar disconnected.')}`);
+}

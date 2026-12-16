@@ -43,7 +43,8 @@ export default async function BookingDetail({ params, searchParams }: { params: 
   ]);
   const checklist = settings.checklists.find((x) => x.id === progress?.checklistId);
   const open = b.status === 'scheduled' || b.status === 'pending_payment';
-  const options = open ? await providerOptions(company, { date: b.date, windowId: b.windowId, serviceId: b.selection.serviceId, postalCode: b.selection.postalCode, frequencyId: b.selection.frequencyId, excludeBookingId: b.id }) : [];
+  const options = open ? await providerOptions(company, { date: b.date, windowId: b.windowId, serviceId: b.selection.serviceId, postalCode: b.selection.postalCode, frequencyId: b.selection.frequencyId, excludeBookingId: b.id, locationId: b.locationId }) : [];
+  const location = await (await import('@/lib/locations')).locationById(company.id, b.locationId);
   const fee = open ? cancellationFee(company, b) : 0;
   const settled = ['charged', 'cash_paid', 'void', 'refunded'].includes(b.paymentStatus);
   const due = b.status === 'cancelled' ? b.cancelFeeCents : b.totalCents;
@@ -54,7 +55,7 @@ export default async function BookingDetail({ params, searchParams }: { params: 
       <Flash msg={one(sp.msg) || undefined} error={one(sp.error) || undefined} />
       <PageHeader
         title={`Booking #${b.reference}`}
-        sub={<span className="flex flex-wrap items-center gap-2"><StatusPill status={b.status} unassigned={!b.providerId} waitlist={b.flags.waitlist} /><PaymentPill status={b.paymentStatus} />{b.seriesId && <span className="pill bg-indigo-50 text-indigo-700">Recurring</span>}<span>Booked {b.createdAt.toLocaleDateString()} via {b.source.channel}</span></span>}
+        sub={<span className="flex flex-wrap items-center gap-2"><StatusPill status={b.status} unassigned={!b.providerId} waitlist={b.flags.waitlist} /><PaymentPill status={b.paymentStatus} />{b.seriesId && <span className="pill bg-indigo-50 text-indigo-700">Recurring</span>}{location && <span className="pill bg-canvas">{location.name}</span>}{!!b.flags.memberCents && <span className="pill bg-violet-50 text-violet-700">Member</span>}<span>Booked {b.createdAt.toLocaleDateString()} via {b.source.channel}</span></span>}
         actions={<>
           {(open || b.status === 'draft') && <Link href={`/admin/bookings/${b.id}/edit`} className="btn-ghost">{b.status === 'draft' ? 'Finish draft' : 'Edit'}</Link>}
           {open && !b.startedAt && <form action={startAction}><input type="hidden" name="id" value={b.id} /><button className="btn-ghost">Start job</button></form>}
@@ -198,6 +199,9 @@ export default async function BookingDetail({ params, searchParams }: { params: 
                 {!!b.flags.giftCardCents && <Row k="Gift card" v={<span className="text-emerald-700">-{fmt(b.flags.giftCardCents)}</span>} />}
                 {!!b.flags.creditCents && <Row k="Referral credit" v={<span className="text-emerald-700">-{fmt(b.flags.creditCents)}</span>} />}
               </> : null}
+              {!!b.flags.locationAdjustCents && <Row k={`${location?.name ?? 'Location'} pricing`} v={fmt(b.flags.locationAdjustCents)} />}
+              {!!b.flags.memberCents && <Row k="Member discount" v={<span className="text-emerald-700">-{fmt(b.flags.memberCents)}</span>} />}
+              {!!b.flags.dailyDiscountCents && <Row k="Day discount" v={<span className="text-emerald-700">-{fmt(b.flags.dailyDiscountCents)}</span>} />}
               {!!b.flags.tipCents && <Row k="Tip" v={fmt(b.flags.tipCents)} />}
               <div className="mt-2 flex justify-between border-t border-line pt-2 text-[16px] font-semibold"><span>Total</span><span>{fmt(b.totalCents)}</span></div>
               {b.providerPayCents != null && (() => { const profit = b.totalCents - (b.quote.taxCents ?? 0) - b.providerPayCents; const base = b.totalCents - (b.quote.taxCents ?? 0); return (

@@ -70,8 +70,10 @@ export default async function Lead({ params, searchParams }: { params: Promise<{
             {sel && <div><dt className="text-muted">Wanted</dt><dd>{sel.service}, {sel.freq.toLowerCase()} · {sel.rooms}{sel.extras.length ? ` · ${sel.extras.join(', ')}` : ''}</dd></div>}
             {d.selection?.postalCode && <div><dt className="text-muted">Postal code</dt><dd>{d.selection.postalCode}</dd></div>}
             {d.date && <div><dt className="text-muted">Picked</dt><dd>{longDate(d.date)}{d.windowId ? `, ${windowLabel(company.config, d.windowId)}` : ''}</dd></div>}
-            {d.quoteCents ? <div><dt className="text-muted">Price shown</dt><dd>{fmt(d.quoteCents)}</dd></div> : null}
-            {Object.entries(d).filter(([k, v]) => !['step', 'selection', 'quoteCents', 'date', 'windowId', 'url'].includes(k) && v).map(([k, v]) => <div key={k}><dt className="capitalize text-muted">{k}</dt><dd className="whitespace-pre-line">{String(v)}</dd></div>)}
+            {d.quoteCents ? <div><dt className="text-muted">{l.kind === 'photo_quote' ? 'Estimated price' : 'Price shown'}</dt><dd>{fmt(d.quoteCents)}</dd></div> : null}
+            {typeof d.photoQuoteId === 'number' && <div><dt className="text-muted">Photos</dt><dd className="mt-1 grid grid-cols-3 gap-1.5">{Array.from({ length: Number(d.photos ?? 0) }, (_, i) => <a key={i} href={`/admin/photo-quote/${d.photoQuoteId}/${i}`} target="_blank"><img src={`/admin/photo-quote/${d.photoQuoteId}/${i}`} alt={`Photo ${i + 1}`} className="aspect-square w-full rounded-md object-cover" /></a>)}</dd></div>}
+            {d.estimate && typeof d.estimate === 'object' ? <div><dt className="text-muted">AI estimate</dt><dd>{String(d.summary ?? '')}{(d.estimate as { condition?: string }).condition ? `, ${(d.estimate as { condition?: string }).condition} condition` : ''}{(d.estimate as { confidence?: string }).confidence ? ` (${(d.estimate as { confidence?: string }).confidence} confidence)` : ''}<span className="block text-muted">{(d.estimate as { notes?: string }).notes}</span></dd></div> : null}
+            {Object.entries(d).filter(([k, v]) => !['step', 'selection', 'quoteCents', 'date', 'windowId', 'url', 'photoQuoteId', 'photos', 'estimate', 'summary'].includes(k) && v).map(([k, v]) => <div key={k}><dt className="capitalize text-muted">{k}</dt><dd className="whitespace-pre-line">{String(v)}</dd></div>)}
             {d.url && <div><dt className="text-muted">Page</dt><dd className="break-all text-[13px]">{d.url}</dd></div>}
           </dl>
         </section>

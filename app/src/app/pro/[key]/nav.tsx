@@ -1,4 +1,5 @@
 import { logoutAction } from '@/app/account-actions';
+import { ProApp } from '@/components/ProApp';
 
 export const proNav = (key: string, on: string, showOpen: boolean) => [
   { href: `/pro/${key}`, label: 'My jobs', on: on === 'jobs' },
@@ -10,6 +11,7 @@ export const proNav = (key: string, on: string, showOpen: boolean) => [
 export function ProRight({ k, name, impersonating }: { k: string; name: string; impersonating: boolean }) {
   return (
     <form action={logoutAction} className="flex items-center gap-2">
+      {!impersonating && <ProApp k={k} />}
       {impersonating && <span className="pill bg-amber-100 text-amber-800">Office view</span>}
       <span className="hidden text-muted sm:inline">{name}</span>
       <input type="hidden" name="area" value="pro" /><input type="hidden" name="key" value={k} />

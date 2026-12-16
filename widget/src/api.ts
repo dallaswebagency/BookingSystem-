@@ -12,9 +12,16 @@ export interface BookingRequest {
   source: { url: string; referrer?: string; utm?: Record<string, string> };
   website?: string; // honeypot, must stay empty
   couponCode?: string; giftCardCode?: string; referralCode?: string; sessionKey?: string; waitlist?: boolean;
+  photoQuoteToken?: string;
 }
 /** Growth options the server adds to the config (all optional, so older servers still work). */
-export interface Growth { waitlist?: boolean; dailyDiscounts?: Record<string, number>; referralsEnabled?: boolean; refereeDiscountCents?: number; codes?: boolean; portalUrl?: string }
+export interface Growth {
+  waitlist?: boolean; dailyDiscounts?: Record<string, number>; referralsEnabled?: boolean; refereeDiscountCents?: number; codes?: boolean; portalUrl?: string;
+  locations?: { name: string; prefixes: string[]; adjustBps: number; phone?: string }[];
+  photoQuote?: 'ai' | 'office' | 'off'; photoMax?: number;
+}
+export interface PhotoQuoteRequest { photos: string[]; selection: Partial<Selection>; firstName?: string; email?: string; phone?: string; note?: string }
+export interface PhotoQuoteResult { token: string; mode: 'ai' | 'office'; selection: Selection | null; quoteCents: number | null; recurringCents: number | null; notes: string; confidence: string | null; condition: string | null }
 export interface LeadPing { sessionKey: string; firstName?: string; lastName?: string; email?: string; phone?: string; step?: string; selection?: unknown; quoteCents?: number; date?: string; windowId?: string; url?: string }
 export interface CodeResult { kind: 'coupon' | 'gift' | 'referral'; code: string; label: string; discountCents?: number; type?: 'flat' | 'percent'; amount?: number; balanceCents?: number }
 export interface PaymentStep { provider: 'stripe'; publishableKey: string; clientSecret: string; mode: 'setup' | 'payment'; stripeAccount?: string }
@@ -34,6 +41,7 @@ export interface BookingAdapter {
   paymentConfirmed?(reference: string, setupIntentId: string): Promise<BookingResult>;
   captureLead?(ping: LeadPing): Promise<void>;
   checkCode?(code: string, ctx: { email?: string; date?: string; totalCents?: number }): Promise<CodeResult>;
+  photoQuote?(req: PhotoQuoteRequest): Promise<PhotoQuoteResult>;
   demo?: boolean;
 }
 
@@ -59,6 +67,7 @@ export class HttpAdapter implements BookingAdapter {
   createBooking(req: BookingRequest) { return this.call<BookingResult>('/bookings', { method: 'POST', body: JSON.stringify(req) }); }
   async captureLead(ping: LeadPing) { try { await this.call('/leads', { method: 'POST', body: JSON.stringify(ping), keepalive: true }); } catch { /* best effort */ } }
   checkCode(code: string, ctx: { email?: string; date?: string; totalCents?: number }) { return this.call<CodeResult>('/codes', { method: 'POST', body: JSON.stringify({ code, ...ctx }) }); }
+  photoQuote(req: PhotoQuoteRequest) { return this.call<PhotoQuoteResult>('/photo-quote', { method: 'POST', body: JSON.stringify(req) }); }
   paymentConfirmed(reference: string, setupIntentId: string) {
     return this.call<BookingResult>(`/bookings/${encodeURIComponent(reference)}/payment-confirmed`, { method: 'POST', body: JSON.stringify({ setupIntentId }) });
   }

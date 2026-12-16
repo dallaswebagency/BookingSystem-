@@ -51,6 +51,8 @@ export interface CompanySettings {
     showProviderName: boolean;
     askForRating: boolean;
     reviewCopyMinStars: number; // ratings at or above this get the "copy to Google" prompt
+    reviewGate: boolean; // happy customers go to Google, unhappy ones to a private feedback form
+    rateReminderHours: number; // ask again if they haven't rated after this many hours (0 = never)
   };
   sms: { twilioSid: string; twilioToken: string; from: string };
   marketing: {
@@ -72,6 +74,17 @@ export interface CompanySettings {
     followUp2Coupon: string;
     steps: Record<string, string[]>; // funnel kind -> step names
   };
+  winback: {
+    enabled: boolean;
+    firstDays: number; firstMessage: string;
+    secondDays: number; secondMessage: string; // 0 = no second message
+    coupon: string; sms: boolean;
+  };
+  memberships: {
+    enabled: boolean;
+    plans: { id: string; name: string; monthly: number; discountPct: number; perks: string }[];
+  };
+  photoQuotes: { enabled: boolean; useAi: boolean; maxPhotos: number };
   checklists: { id: string; name: string; serviceIds: string[]; items: { id: string; label: string }[] }[];
   notifications: Record<string, { email: boolean; sms: boolean; subject?: string; body?: string }>;
 }
@@ -91,7 +104,7 @@ export const DEFAULT_SETTINGS: CompanySettings = {
     defaultPayType: 'percent', defaultPayRate: 50, payOn: 'adjusted', showPrice: false,
     showCustomerPhone: true, showCustomerEmail: false, canEditHours: true, seeRatings: true,
   },
-  customer: { showProviderName: true, askForRating: true, reviewCopyMinStars: 4 },
+  customer: { showProviderName: true, askForRating: true, reviewCopyMinStars: 4, reviewGate: true, rateReminderHours: 48 },
   sms: { twilioSid: '', twilioToken: '', from: '' },
   marketing: {
     referralsEnabled: true, referrerCredit: 25, refereeDiscount: 25, giftCardsEnabled: true, giftCardMin: 50, tipsEnabled: true,
@@ -107,10 +120,26 @@ export const DEFAULT_SETTINGS: CompanySettings = {
       poor_rating: ['Call to apologise', 'Offer re-clean', 'Resolved'],
       one_time: ['Thank-you call', 'Offer recurring discount', 'Follow-up'],
       contact: ['Call', 'Send quote', 'Follow-up'],
+      lapsed: ['Call', 'Send offer', 'Last try'],
+      photo_quote: ['Check estimate', 'Send quote', 'Follow-up'],
       manual: ['Call', 'Follow-up'],
       applicant: ['Phone screen', 'Interview', 'Background check', 'Trial job', 'Onboarded'],
     },
   },
+  winback: {
+    enabled: true,
+    firstDays: 60, firstMessage: 'Hi {{first_name}}, it has been a while since your last clean with {{company_name}}. Want us back? Book in a minute: {{book_link}}',
+    secondDays: 90, secondMessage: 'Hi {{first_name}}, we miss you! Here is {{offer}} your next clean with code {{coupon}}: {{book_link}}',
+    coupon: '', sms: true,
+  },
+  memberships: {
+    enabled: false,
+    plans: [
+      { id: 'essential', name: 'Essential', monthly: 19, discountPct: 10, perks: '10% off every clean\nPriority booking' },
+      { id: 'premium', name: 'Premium', monthly: 39, discountPct: 20, perks: '20% off every clean\nPriority booking\nFree fridge clean each quarter' },
+    ],
+  },
+  photoQuotes: { enabled: true, useAi: true, maxPhotos: 6 },
   checklists: [
     { id: 'standard', name: 'Standard clean', serviceIds: [], items: [
       { id: 'k1', label: 'Kitchen: counters, sink, appliance fronts' }, { id: 'k2', label: 'Kitchen: stovetop and microwave inside' },

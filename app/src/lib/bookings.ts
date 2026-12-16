@@ -17,6 +17,8 @@ import { chargeBooking, holdBooking, releaseHold } from './payments';
 import { checkCoupon, couponOff, dailyOff, useCoupon, customerByReferral, rewardReferrer, DiscountError } from './discounts';
 import { markBooked, leadFromCustomer, runLeadFollowUps } from './leads';
 import type { Coupon } from '@/db/schema';
+import { priceVisit, visitCtx } from './visit';
+import { syncBookingCalendars } from './gcal';
 
 export class BookingError extends Error {
   constructor(public code: string, message: string) { super(message); }
@@ -140,15 +142,15 @@ export async function createBooking(company: Company, input: NewBooking, actor: 
       if (!coupon && settings.marketing.refereeDiscount > 0) coupon = { code: 'REFERRAL', type: 'flat', amount: Math.round(settings.marketing.refereeDiscount * 100), recurringToo: false };
     }
   }
+  const vctx = await visitCtx(company, customer.id, input.selection.postalCode || address.postalCode);
   const discountsFor = (date: string, visitCents: number, first: boolean) => {
-    const couponCents = coupon && (first || coupon.recurringToo) ? couponOff(coupon, visitCents) : 0;
-    const daily = dailyOff(company, date, visitCents - couponCents);
-    return { couponCents, daily, flags: { ...(couponCents ? { couponCode: coupon!.code, couponCents } : {}), ...(daily ? { dailyDiscountCents: daily } : {}) } };
+    const p = priceVisit(company, vctx, date, visitCents, (base) => (coupon && (first || coupon.recurringToo) ? couponOff(coupon, base) : 0));
+    return { cents: p.cents, flags: { ...p.flags, ...(p.couponCents ? { couponCode: coupon!.code, couponCents: p.couponCents } : {}) } };
   };
 
   // Provider: chosen, automatic, or left in the Unassigned folder.
   let provider: User | null = null;
-  const job = { date: input.date, windowId: input.windowId, serviceId: input.selection.serviceId, postalCode: input.selection.postalCode, frequencyId: input.selection.frequencyId };
+  const job = { date: input.date, windowId: input.windowId, serviceId: input.selection.serviceId, postalCode: input.selection.postalCode, frequencyId: input.selection.frequencyId, locationId: vctx.locationId };
   if (typeof input.provider === 'number') {
     provider = (await providersOf(company.id)).find((p) => p.id === input.provider) ?? null;
   } else if (!isDraft && !waitlist && (input.provider === 'auto' || (input.provider === undefined && settings.scheduling.assign === 'auto'))) {
@@ -162,7 +164,7 @@ export async function createBooking(company: Company, input: NewBooking, actor: 
   const status = input.status ?? 'scheduled';
 
   const base = {
-    companyId: company.id, customerId: customer.id, providerId: provider?.id ?? null, status, windowId: input.windowId,
+    companyId: company.id, customerId: customer.id, providerId: provider?.id ?? null, locationId: vctx.locationId, status, windowId: input.windowId,
     selection: input.selection, quote: q, priceAdjustCents: priceAdjust, timeAdjustMin: timeAdjust, adjustNote: input.adjustNote ?? '',
     address, access: input.access ?? 'home', customerNote: input.customerNote ?? '', privateNote: input.privateNote ?? '', providerNote: input.providerNote ?? '',
     paymentMethod: input.paymentMethod ?? (settings.general.acceptCard ? 'card' : 'cash'), source: input.source,
@@ -176,7 +178,7 @@ export async function createBooking(company: Company, input: NewBooking, actor: 
       seriesId = s.id;
     }
     const d0 = discountsFor(input.date, q.totalCents, true);
-    const total = Math.max(0, q.totalCents + priceAdjust - d0.couponCents - d0.daily);
+    const total = Math.max(0, d0.cents + priceAdjust);
     const [b] = await tx.insert(schema.bookings).values({
       ...base, flags: { ...baseFlags, ...d0.flags }, seriesId, reference: makeReference(company), date: input.date, durationMin: q.minutes, totalCents: total,
       providerPayCents: providerPay(company, provider, total, q.totalCents, q.minutes + timeAdjust), idempotencyKey: input.idempotencyKey ?? null,
@@ -186,7 +188,7 @@ export async function createBooking(company: Company, input: NewBooking, actor: 
       for (let i = 1; i <= visits; i++) {
         const date = addDays(input.date, i * 7 * weeks);
         const d = discountsFor(date, q.recurring.totalCents, false);
-        const t = Math.max(0, q.recurring.totalCents + priceAdjust - d.couponCents - d.daily);
+        const t = Math.max(0, d.cents + priceAdjust);
         await tx.insert(schema.bookings).values({
           ...base, flags: { ...(input.flags ?? {}), ...d.flags }, seriesId, reference: makeReference(company), date, durationMin: q.minutes,
           totalCents: t, providerPayCents: providerPay(company, provider, t, q.recurring.totalCents, q.minutes + timeAdjust),
@@ -202,6 +204,7 @@ export async function createBooking(company: Company, input: NewBooking, actor: 
   await logActivity(company.id, actor, isDraft ? 'Saved draft' : 'Created booking', 'booking', first.id, { reference: first.reference, date: first.date, total: moneyFor(company.config)(first.totalCents), recurring: weeks > 0 });
 
   if (!isDraft && status === 'scheduled') await afterCreateNotifications(company, first, customer, customerCreated);
+  if (!isDraft) await syncBookingCalendars(company, first.id);
   return { booking: first, created: true, customerCreated };
 }
 
@@ -222,26 +225,27 @@ export async function promoteDraft(company: Company, id: number, actor: User | n
   const settings = withDefaults(company.settings);
   const freq = company.config.frequencies.find((f) => f.id === b.selection.frequencyId);
   const weeks = intervalWeeks(b.selection.frequencyId, freq?.label);
+  const vctx = await visitCtx(company, b.customerId, b.selection.postalCode || b.address.postalCode);
   await db.transaction(async (tx) => {
     let seriesId: number | null = null;
     if (weeks > 0) {
       const [sr] = await tx.insert(schema.recurringSeries).values({ companyId: company.id, customerId: b.customerId, providerId: b.providerId, frequencyId: b.selection.frequencyId, intervalWeeks: weeks, windowId: b.windowId }).returning();
       seriesId = sr.id;
     }
-    await tx.update(schema.bookings).set({ status: 'scheduled', seriesId, updatedAt: new Date() }).where(eq(schema.bookings.id, b.id));
+    await tx.update(schema.bookings).set({ status: 'scheduled', seriesId, locationId: vctx.locationId, updatedAt: new Date() }).where(eq(schema.bookings.id, b.id));
     const q = b.quote;
     if (seriesId && q.recurring) {
       const providers = b.providerId ? await providersOf(company.id) : [];
       const provider = providers.find((p) => p.id === b.providerId) ?? null;
       for (let i = 1; i <= Math.floor(settings.scheduling.recurringWeeksAhead / weeks); i++) {
         const date = addDays(b.date, i * 7 * weeks);
-        const daily = dailyOff(company, date, q.recurring.totalCents);
-        const t = Math.max(0, q.recurring.totalCents + b.priceAdjustCents - daily);
+        const pv = priceVisit(company, vctx, date, q.recurring.totalCents);
+        const t = Math.max(0, pv.cents + b.priceAdjustCents);
         await tx.insert(schema.bookings).values({
-          companyId: company.id, reference: makeReference(company), customerId: b.customerId, providerId: b.providerId, seriesId, status: 'scheduled', date, windowId: b.windowId,
+          companyId: company.id, reference: makeReference(company), customerId: b.customerId, providerId: b.providerId, seriesId, locationId: vctx.locationId, status: 'scheduled', date, windowId: b.windowId,
           durationMin: b.durationMin, selection: b.selection, quote: q, priceAdjustCents: b.priceAdjustCents, timeAdjustMin: b.timeAdjustMin, adjustNote: b.adjustNote, totalCents: t,
           providerPayCents: providerPay(company, provider, t, q.recurring.totalCents, b.durationMin + b.timeAdjustMin), address: b.address, access: b.access, customerNote: b.customerNote,
-          privateNote: b.privateNote, providerNote: b.providerNote, paymentMethod: b.paymentMethod, stripePaymentMethod: b.stripePaymentMethod, flags: daily ? { dailyDiscountCents: daily } : {}, source: { ...b.source, channel: 'recurring' },
+          privateNote: b.privateNote, providerNote: b.providerNote, paymentMethod: b.paymentMethod, stripePaymentMethod: b.stripePaymentMethod, flags: pv.flags, source: { ...b.source, channel: 'recurring' },
         });
       }
     }
@@ -250,6 +254,7 @@ export async function promoteDraft(company: Company, id: number, actor: User | n
   await logActivity(company.id, actor, 'Confirmed draft', 'booking', id, { reference: b.reference, recurring: weeks > 0 });
   const [customer] = await db.select().from(schema.users).where(eq(schema.users.id, b.customerId));
   await afterCreateNotifications(company, after, customer, !customer.passwordHash);
+  await syncBookingCalendars(company, after.id);
   return after;
 }
 
@@ -261,11 +266,11 @@ export async function announceUnassigned(company: Company, b: Booking) {
   const vars = bookingVars(company, b, customer, null);
   await notifyAdmins(company, 'admin_unassigned', vars, b.id);
   if (!settings.scheduling.providersSeeUnassigned || b.flags.noProviderEmails) return;
-  const job = { date: b.date, windowId: b.windowId, serviceId: b.selection.serviceId, postalCode: b.selection.postalCode, frequencyId: b.selection.frequencyId };
+  const job = { date: b.date, windowId: b.windowId, serviceId: b.selection.serviceId, postalCode: b.selection.postalCode, frequencyId: b.selection.frequencyId, locationId: b.locationId };
   const all = await activeBookings(company.id, b.date, b.date);
   for (const p of await providersOf(company.id)) {
     if (p.profile.canGrabUnassigned === false || providerBlocker(company, p, job, all)) continue;
-    await notify(company, 'provider_unassigned_job', { email: p.email, phone: p.phone }, { ...vars, provider_first_name: p.firstName }, b.id);
+    await notify(company, 'provider_unassigned_job', { email: p.email, phone: p.phone, userId: p.id }, { ...vars, provider_first_name: p.firstName }, b.id);
   }
 }
 
@@ -306,19 +311,19 @@ export async function updateBooking(company: Company, id: number, changes: Booki
   for (const t of targets) {
     const selection = changes.selection ?? t.selection;
     const q = changes.selection ? priceQuote(company.config, selection) : t.quote;
-    const isFirst = t.id === b.id && (!b.seriesId || t.source.channel !== 'recurring');
-    const visitTotal = changes.selection ? (isFirst || !q.recurring ? q.totalCents : q.recurring.totalCents) : t.totalCents - t.priceAdjustCents;
+    const isFirst = t.source.channel !== 'recurring';
+    const visitTotal = isFirst || !q.recurring ? q.totalCents : q.recurring.totalCents;
+    const vctx = await visitCtx(company, t.customerId, selection.postalCode || (changes.address ?? t.address).postalCode);
     const priceAdjust = changes.priceAdjustCents ?? t.priceAdjustCents;
     const timeAdjust = changes.timeAdjustMin ?? t.timeAdjustMin;
     const providerId = changes.providerId !== undefined ? changes.providerId : t.providerId;
     const provider = providers.find((p) => p.id === providerId) ?? null;
     const newDate = t.id === b.id ? (changes.date ?? t.date) : addDays(t.date, dayShift);
-    const couponCents = t.flags.couponCents ? Math.min(t.flags.couponCents, visitTotal) : 0;
-    const daily = dailyOff(company, newDate, visitTotal - couponCents);
-    const total = Math.max(0, visitTotal + priceAdjust - couponCents - daily + (t.flags.tipCents ?? 0));
-    const flagsNext = { ...t.flags, ...(changes.flags ?? {}), dailyDiscountCents: daily || undefined };
+    const pv = priceVisit(company, vctx, newDate, visitTotal, () => t.flags.couponCents ?? 0);
+    const total = Math.max(0, pv.cents + priceAdjust + (t.flags.tipCents ?? 0));
+    const flagsNext = { ...t.flags, ...(changes.flags ?? {}), ...pv.flags, couponCents: pv.couponCents || undefined };
     await db.update(schema.bookings).set({
-      date: newDate,
+      date: newDate, locationId: vctx.locationId,
       windowId: changes.windowId ?? t.windowId, providerId, selection, quote: q, durationMin: q.minutes,
       priceAdjustCents: priceAdjust, timeAdjustMin: timeAdjust, adjustNote: changes.adjustNote ?? t.adjustNote,
       totalCents: total, providerPayCents: providerPay(company, provider, total, visitTotal, q.minutes + timeAdjust),
@@ -331,6 +336,7 @@ export async function updateBooking(company: Company, id: number, changes: Booki
     await db.update(schema.recurringSeries).set({ ...(changes.providerId !== undefined ? { providerId: changes.providerId } : {}), ...(changes.windowId ? { windowId: changes.windowId } : {}) }).where(eq(schema.recurringSeries.id, b.seriesId));
 
   const after = await getBooking(company.id, id);
+  for (const t of targets) await syncBookingCalendars(company, t.id);
   await logActivity(company.id, actor, 'Updated booking', 'booking', id, { reference: b.reference, fields: changed, scope: opts.scope ?? 'this', count: targets.length });
 
   if (!opts.quiet) {
@@ -377,6 +383,7 @@ export async function cancelBooking(company: Company, id: number, actor: User, o
   }
   if (opts.scope === 'future' && b.seriesId) await db.update(schema.recurringSeries).set({ active: false }).where(eq(schema.recurringSeries.id, b.seriesId));
   const after = await getBooking(company.id, id);
+  for (const t of targets) await syncBookingCalendars(company, t.id);
   await logActivity(company.id, actor, 'Cancelled booking', 'booking', id, { reference: b.reference, reason: opts.reason, count: targets.length, fee: moneyFor(company.config)(after.cancelFeeCents) });
   await notifyBooking(company, after, { customer: 'customer_booking_cancelled', provider: after.providerId ? 'provider_job_cancelled' : undefined, admin: 'admin_booking_cancelled' }, { actor_name: actor.firstName, cancel_reason: opts.reason });
   const [cust] = await db.select().from(schema.users).where(eq(schema.users.id, b.customerId));
@@ -397,6 +404,7 @@ export async function completeBooking(company: Company, id: number, actor: User 
   await db.update(schema.bookings).set({ status: 'completed', completedAt: new Date(), startedAt: b.startedAt ?? null, updatedAt: new Date() }).where(eq(schema.bookings.id, id));
   const after = await getBooking(company.id, id);
   await logActivity(company.id, actor, 'Completed job', 'booking', id, { reference: b.reference });
+  await syncBookingCalendars(company, id);
   const settings = withDefaults(company.settings);
   if (settings.customer.askForRating) await notifyBooking(company, after, { customer: 'customer_rate_us' });
   const [cust] = await db.select().from(schema.users).where(eq(schema.users.id, b.customerId));
@@ -419,6 +427,7 @@ export async function resumeBooking(company: Company, id: number, actor: User) {
   await db.update(schema.bookings).set({ status: 'scheduled', cancelReason: null, cancelFeeCents: 0, cancelledAt: null, paymentStatus: 'unpaid', updatedAt: new Date() }).where(eq(schema.bookings.id, id));
   await logActivity(company.id, actor, 'Resumed booking', 'booking', id, { reference: b.reference });
   const after = await getBooking(company.id, id);
+  await syncBookingCalendars(company, id);
   await notifyBooking(company, after, { customer: 'customer_booking_confirmed', provider: after.providerId ? 'provider_new_job' : undefined });
   return after;
 }
@@ -434,17 +443,19 @@ export async function topUpRecurring(company: Company) {
   for (const s of series) {
     const [last] = await db.select().from(schema.bookings).where(eq(schema.bookings.seriesId, s.id)).orderBy(desc(schema.bookings.date)).limit(1);
     if (!last) continue;
+    const vctx = await visitCtx(company, s.customerId, last.selection.postalCode || last.address.postalCode);
     let date = addDays(last.date, s.intervalWeeks * 7);
     while (date <= horizon) {
       const q = last.quote;
-      const total = (q.recurring?.totalCents ?? q.totalCents) + last.priceAdjustCents;
+      const pv = priceVisit(company, vctx, date, q.recurring?.totalCents ?? q.totalCents);
+      const total = Math.max(0, pv.cents + last.priceAdjustCents);
       const provider = s.providerId ? (await providersOf(company.id)).find((p) => p.id === s.providerId) ?? null : null;
       await db.insert(schema.bookings).values({
-        companyId: company.id, reference: makeReference(company), customerId: s.customerId, providerId: s.providerId, seriesId: s.id, status: 'scheduled',
+        companyId: company.id, reference: makeReference(company), customerId: s.customerId, providerId: s.providerId, seriesId: s.id, locationId: vctx.locationId, status: 'scheduled',
         date, windowId: s.windowId, durationMin: last.durationMin, selection: last.selection, quote: q, priceAdjustCents: last.priceAdjustCents,
         timeAdjustMin: last.timeAdjustMin, adjustNote: last.adjustNote, totalCents: total, providerPayCents: providerPay(company, provider, total, q.recurring?.totalCents ?? q.totalCents, last.durationMin),
         address: last.address, access: last.access, customerNote: last.customerNote, privateNote: last.privateNote, providerNote: last.providerNote,
-        paymentMethod: last.paymentMethod, stripePaymentMethod: last.stripePaymentMethod, flags: {}, source: { channel: 'recurring' },
+        paymentMethod: last.paymentMethod, stripePaymentMethod: last.stripePaymentMethod, flags: pv.flags, source: { channel: 'recurring' },
       });
       added++;
       date = addDays(date, s.intervalWeeks * 7);
@@ -459,7 +470,7 @@ export async function runCron(company: Company) {
   const settings = withDefaults(company.settings);
   const now = companyNow(company.config.company.timezone);
   const tomorrow = addDays(now.date, 1);
-  const out = { completed: 0, reminders: 0, holds: 0, alerts: 0, recurring: 0, leads: 0 };
+  const out = { completed: 0, reminders: 0, holds: 0, alerts: 0, recurring: 0, leads: 0, rateReminders: 0, winBack: 0, memberships: 0, calendar: 0 };
 
   // 1. Jobs whose day is over move to Job History.
   const past = await db.select().from(schema.bookings).where(and(eq(schema.bookings.companyId, company.id), eq(schema.bookings.status, 'scheduled'), lt(schema.bookings.date, now.date)));
@@ -493,6 +504,19 @@ export async function runCron(company: Company) {
   // 4. Keep recurring schedules filled.
   out.recurring = await topUpRecurring(company);
   out.leads = await runLeadFollowUps(company);
+
+  // 5. Growth: second rating ask, win-back messages, membership billing.
+  const { runRateReminders } = await import('./reviews');
+  const { runWinBack } = await import('./winback');
+  const { runMembershipBilling } = await import('./memberships');
+  const step = async (name: string, fn: () => Promise<number>) => { try { return await fn(); } catch (e) { console.error(`cron ${name}`, e); return 0; } };
+  out.rateReminders = await step('rate', () => runRateReminders(company));
+  out.winBack = await step('winback', () => runWinBack(company));
+  out.memberships = await step('memberships', () => runMembershipBilling(company));
+
+  // 6. Google Calendar: catch up anything missed, refresh providers' busy times.
+  const { syncAllCalendars, refreshBusy } = await import('./gcal');
+  out.calendar = await step('calendar', async () => { const r = await syncAllCalendars(company); await refreshBusy(company, true); return r.created + r.updated + r.deleted; });
   return out;
 }
 

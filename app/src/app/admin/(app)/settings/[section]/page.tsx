@@ -12,6 +12,11 @@ import { one, type SP } from '@/lib/params';
 import { saveSettingsAction } from '../actions';
 import { createPersonAction, staffRoleAction } from '../../people-actions';
 import { calendarLink } from '@/lib/sign';
+import { listLocations } from '@/lib/locations';
+import { webhookUrl } from '@/lib/inbox';
+import { calendarLinksFor, googleConfigured, redirectUri } from '@/lib/gcal';
+import { aiAvailable } from '@/lib/photoquote';
+import { assignLocationAction, disconnectCalendarAction, syncCalendarsAction } from '../../feature-actions';
 
 export const metadata = { title: 'Settings' };
 
@@ -186,7 +191,11 @@ export default async function SettingsSection({ params, searchParams }: { params
         </Card>
         <Card title="Ratings">
           <Toggle name="customer.askForRating" label="Ask customers to rate each completed job" on={s.customer.askForRating} />
-          <F name="customer.reviewCopyMinStars" label="Ask to copy the review to Google from this many stars" value={s.customer.reviewCopyMinStars} type="number" className="max-w-xs" hint="Set the Google link in General." />
+          <F name="customer.reviewCopyMinStars" label="Send customers to Google from this many stars" value={s.customer.reviewCopyMinStars} type="number" className="max-w-xs" hint="Set the Google review link in General." />
+        </Card>
+        <Card title="Review booster" sub="The thank-you email and text have one-tap star links. Happy customers get a big 'Post on Google' button with their words copied for them; anyone below that goes to a private 'what went wrong?' form, the owner is alerted and it lands in Leads > Poor ratings.">
+          <Toggle name="customer.reviewGate" label="Show the private feedback form first for low ratings" hint="They still get a small link to Google, so you're not hiding the option (Google doesn't allow review gating)." on={s.customer.reviewGate} />
+          <F name="customer.rateReminderHours" label="Ask again if not rated after (hours)" value={s.customer.rateReminderHours} type="number" className="max-w-xs" hint="0 = never. Sent once, within a week of the job." />
         </Card>
         <Save />
       </>;
@@ -356,6 +365,10 @@ export default async function SettingsSection({ params, searchParams }: { params
           <F name="sms.twilioToken" label="Auth token" value="" type="password" placeholder={s.sms.twilioToken ? 'Leave blank to keep' : ''} />
           <F name="sms.from" label="From number" value={s.sms.from} placeholder="+14035550100" />
         </div>
+      </Card>
+      <Card title="Two-way texting" sub="So customer replies land in your Inbox: in Twilio, open Phone Numbers, pick your number, and under Messaging set 'A message comes in' to Webhook, HTTP POST, with this link:">
+        <p className="break-all rounded-lg bg-canvas px-3 py-2 font-mono text-[13px]">{webhookUrl(company)}</p>
+        <p className="text-[13px] text-muted">Replies are matched to the customer or provider by phone number. STOP and START are respected automatically.</p>
       </Card><Save /></>;
       break;
 
@@ -393,13 +406,15 @@ export default async function SettingsSection({ params, searchParams }: { params
       title = 'Staff members'; sub = 'Office staff log in to this dashboard with their own account. Everything they change is in Logs.';
       const db = await getDb();
       const staff = await db.select().from(schema.users).where(and(eq(schema.users.companyId, company.id), inArray(schema.users.role, ['owner', 'staff'])));
+      const locs = await listLocations(company.id);
       return (
         <>
           <Flash msg={one(sp.msg) || undefined} error={one(sp.error) || undefined} />
           <PageHeader title={title} sub={sub} />
           <div className="space-y-5">
-            <div className="card overflow-x-auto"><table className="table"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th /></tr></thead>
+            <div className="card overflow-x-auto"><table className="table"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th>{locs.length > 0 && <th>Location</th>}<th /></tr></thead>
               <tbody>{staff.map((m) => <tr key={m.id}><td>{fullName(m)}</td><td>{m.email}</td><td className="capitalize">{m.role}</td><td>{m.active ? (m.passwordHash ? 'Active' : 'Invited') : 'Removed'}</td>
+                {locs.length > 0 && <td>{m.role === 'staff' && user.role === 'owner' ? <form action={assignLocationAction} className="flex gap-1"><input type="hidden" name="userId" value={m.id} /><input type="hidden" name="back" value="/admin/settings/staff" /><select name="locationId" defaultValue={m.locationId ?? ''} className="input w-auto py-1"><option value="">All locations</option>{locs.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select><button className="btn-ghost btn-sm">Save</button></form> : 'All locations'}</td>}
                 <td className="text-right">{m.role === 'staff' && user.role === 'owner' && <form action={staffRoleAction}><input type="hidden" name="userId" value={m.id} /><input type="hidden" name="op" value={m.active ? 'remove' : 'restore'} /><button className={m.active ? 'btn-danger btn-sm' : 'btn-ghost btn-sm'}>{m.active ? 'Remove access' : 'Restore'}</button></form>}</td></tr>)}</tbody></table></div>
             {user.role === 'owner' && <form action={createPersonAction} className="card space-y-4 p-5">
               <h2 className="text-[16px] font-semibold">Add staff member</h2>
@@ -407,6 +422,103 @@ export default async function SettingsSection({ params, searchParams }: { params
               <PersonFields address={false} />
               <button className="btn-primary">Add and send invite</button>
             </form>}
+          </div>
+        </>
+      );
+    }
+
+    case 'winback':
+      title = 'Win-back'; sub = 'Bring back customers who stopped booking. When someone has had no clean for a while and nothing booked, they get a friendly message, then an offer. They also show up in Leads > Lapsed customers for a call.';
+      body = <>
+        <Card title="Messages">
+          <Toggle name="winback.enabled" label="Send win-back messages" on={s.winback.enabled} />
+          <Toggle name="winback.sms" label="Also send by text (when they have a mobile number and haven't opted out)" on={s.winback.sms} />
+          <div className="grid gap-3 sm:grid-cols-[160px_1fr]">
+            <F name="winback.firstDays" label="First message after (days)" value={s.winback.firstDays} type="number" />
+            <label className="block"><span className="label">First message</span><textarea name="winback.firstMessage" rows={3} defaultValue={s.winback.firstMessage} className="input" /></label>
+            <F name="winback.secondDays" label="Offer after (days, 0 = none)" value={s.winback.secondDays} type="number" />
+            <label className="block"><span className="label">Offer message</span><textarea name="winback.secondMessage" rows={3} defaultValue={s.winback.secondMessage} className="input" /></label>
+          </div>
+          <F name="winback.coupon" label="Coupon for the offer" value={s.winback.coupon} className="max-w-xs" hint="Create it under Marketing > Coupons. The link in the offer applies it for them." />
+          <p className="text-[13px] text-muted">Short codes: {'{{first_name}} {{company_name}} {{book_link}} {{coupon}} {{offer}}'}</p>
+        </Card>
+        <Save />
+      </>;
+      break;
+
+    case 'memberships':
+      title = 'Memberships'; sub = 'Monthly plans that give members a discount on every clean. The card is charged each month automatically; after 3 failed tries the plan ends. Customers join from their dashboard or your membership page.';
+      body = <>
+        <Card title="Plans">
+          <Toggle name="memberships.enabled" label="Offer memberships" hint={`Membership page: ${appUrl}/member/${company.key}`} on={s.memberships.enabled} />
+          <ListEditor name="plans" addLabel="Add plan" layout="cards" initial={s.memberships.plans.map((x) => ({ ...x }))} blank={{ id: '', name: '', monthly: 29, discountPct: 10, perks: '' }}
+            columns={[{ key: 'name', label: 'Name', width: 'wide' }, { key: 'monthly', label: 'Price per month ($)', type: 'number', step: '0.01' }, { key: 'discountPct', label: 'Discount on every clean (%)', type: 'number' }, { key: 'perks', label: 'Perks shown to customers, one per line', type: 'textarea' }]} />
+          <p className="text-[13px] text-muted">Changing a price only affects new members; current members keep the price they joined at.</p>
+        </Card>
+        <Save />
+      </>;
+      break;
+
+    case 'photos':
+      title = 'Photo quotes'; sub = 'Customers who aren\'t sure of their home size can snap a few rooms on the booking form.';
+      body = <>
+        <Card title="Photo quotes">
+          <Toggle name="photoQuotes.enabled" label="Show 'Get a price from photos' on the booking form" on={s.photoQuotes.enabled} />
+          <Toggle name="photoQuotes.useAi" label="Price it instantly with AI" hint={aiAvailable() ? 'AI reads the photos against your own services, rooms and extras and fills in the form. You still get every request in Leads > Photo quotes.' : 'Needs ANTHROPIC_API_KEY on the server. Until then, photos come to you in Leads > Photo quotes and you reply with a price.'} on={s.photoQuotes.useAi} />
+          <F name="photoQuotes.maxPhotos" label="Most photos per request" value={s.photoQuotes.maxPhotos} type="number" className="max-w-xs" />
+        </Card>
+        <Save />
+      </>;
+      break;
+
+    case 'locations': {
+      title = 'Locations'; sub = 'Run more than one branch from one account. Each location covers its own postal codes, can price higher or lower than your main price list, and has its own phone, email and providers. Bookings go to the location that covers their postal code.';
+      const locs = await listLocations(company.id);
+      body = <><Card title="Locations" sub="Leave empty if you have one location.">
+        <ListEditor name="locations" addLabel="Add location" layout="cards" initial={locs.map((l) => ({ id: String(l.id), name: l.name, prefixes: l.postalPrefixes.join(' '), pct: l.priceAdjustBps / 100, phone: l.phone, email: l.email, address: l.address, active: l.active }))}
+          blank={{ id: '', name: '', prefixes: '', pct: 0, phone: '', email: '', address: '', active: true }}
+          columns={[{ key: 'name', label: 'Name', width: 'wide' }, { key: 'pct', label: 'Price vs main list (%)', type: 'number', step: '0.5', placeholder: '0' }, { key: 'active', label: 'Active', type: 'checkbox' }, { key: 'phone', label: 'Phone' }, { key: 'email', label: 'Email' }, { key: 'address', label: 'Office address', width: 'wide' }, { key: 'prefixes', label: 'Postal / zip prefixes it covers (space separated, like T2 T3A)', type: 'textarea' }]} />
+        <p className="text-[13px] text-muted">Example: +10 makes this location 10% dearer, -5 makes it 5% cheaper. Customers see the right price on the booking form as soon as they enter their postal code. Assign providers and staff to a location on their page.</p>
+      </Card><Save /></>;
+      break;
+    }
+
+    case 'calendar': {
+      title = 'Google Calendar'; sub = 'Two-way sync. Every booking appears on the office calendars, each provider\'s jobs appear on their own calendar, and changes or cancellations follow automatically. Providers\' own Google events block those times, so they aren\'t offered or auto-assigned then.';
+      const db = await getDb();
+      const links = await calendarLinksFor(company.id);
+      const people = links.length ? await db.select().from(schema.users).where(inArray(schema.users.id, links.map((l) => l.userId))) : [];
+      const mine = links.find((l) => l.userId === user.id);
+      return (
+        <>
+          <Flash msg={one(sp.msg) || undefined} error={one(sp.error) || undefined} />
+          <PageHeader title={title} sub={sub} />
+          <div className="space-y-5">
+            {!googleConfigured() ? (
+              <Card title="Set up once" sub="Google Calendar needs a free Google Cloud login for this app.">
+                <ol className="list-decimal space-y-1 pl-5">
+                  <li>In Google Cloud Console, create a project and turn on the <b>Google Calendar API</b>.</li>
+                  <li>Under APIs &amp; Services &gt; Credentials, create an <b>OAuth client ID</b> (Web application).</li>
+                  <li>Add this as an authorised redirect URI: <code className="rounded bg-canvas px-1.5 py-0.5">{redirectUri()}</code></li>
+                  <li>In Vercel, add <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code> to the project&apos;s environment variables and redeploy.</li>
+                </ol>
+              </Card>
+            ) : <>
+              <Card title="Your calendar">
+                {mine ? <p>Connected to <b>{mine.googleEmail}</b>. All bookings are on it.{mine.lastError && <span className="mt-2 block rounded-lg bg-amber-50 px-3 py-2 text-amber-900">Last problem: {mine.lastError}</span>}</p>
+                  : <><p className="text-muted">Connect your Google account to see every booking in your own calendar.</p><a href="/api/google/connect?area=admin" className="btn-primary w-fit">Connect Google Calendar</a></>}
+              </Card>
+              <Card title="Connected calendars" sub="Providers connect theirs from My hours in the staff app.">
+                {links.length === 0 ? <p className="text-muted">None yet.</p> : (
+                  <div className="overflow-x-auto"><table className="table"><thead><tr><th>Person</th><th>Google account</th><th>Shows</th><th>Status</th><th /></tr></thead>
+                    <tbody>{links.map((l) => { const p = people.find((x) => x.id === l.userId); return (
+                      <tr key={l.id}><td>{p ? fullName(p) : l.userId}</td><td>{l.googleEmail}</td><td>{l.kind === 'office' ? 'All bookings' : `Their jobs; ${l.busy.length} busy times pulled in`}</td>
+                        <td>{l.lastError ? <span className="text-pink-700">{l.lastError}</span> : 'OK'}</td>
+                        <td className="text-right"><form action={disconnectCalendarAction}><input type="hidden" name="userId" value={l.userId} /><input type="hidden" name="back" value="/admin/settings/calendar" /><button className="btn-ghost btn-sm">Disconnect</button></form></td></tr>); })}</tbody></table></div>
+                )}
+                {links.length > 0 && <form action={syncCalendarsAction}><button className="btn-ghost w-fit">Sync now</button></form>}
+              </Card>
+            </>}
           </div>
         </>
       );

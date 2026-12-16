@@ -67,3 +67,19 @@ export async function acceptQuoteAction(fd: FormData) {
   await promoteDraft(company, b.id, customer);
   back('booked=1');
 }
+
+/** Rating from the one-tap link in the thank-you email or text. */
+export async function rateByLinkAction(key: string, ref: string, t: string, stars: number, comment: string | null): Promise<{ ok: boolean; message: string }> {
+  const company = await companyByKey(key);
+  if (!company || !verify('rate', ref, t)) return { ok: false, message: 'This link is not valid any more.' };
+  const n = Math.round(Number(stars));
+  if (!(n >= 1 && n <= 5)) return { ok: false, message: 'Pick a star rating.' };
+  if (await ipLimited(`rate|${ref}`)) return { ok: false, message: 'Too many tries. Please wait a minute.' };
+  const db = await getDb();
+  const [b] = await db.select().from(schema.bookings).where(and(eq(schema.bookings.companyId, company.id), eq(schema.bookings.reference, ref)));
+  if (!b || b.status !== 'completed') return { ok: false, message: 'You can rate this visit once it is done.' };
+  const [customer] = await db.select().from(schema.users).where(eq(schema.users.id, b.customerId));
+  const { recordRating } = await import('@/lib/reviews');
+  await recordRating(company, b, customer, n, comment === null ? null : String(comment).slice(0, 2000), 'link');
+  return { ok: true, message: 'Saved' };
+}

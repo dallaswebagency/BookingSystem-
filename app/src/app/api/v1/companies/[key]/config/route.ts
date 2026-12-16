@@ -1,6 +1,8 @@
 import { withCompany, json, corsHeaders } from '@/lib/api';
 import { companyByKey } from '@/lib/company';
 import { withDefaults } from '@/lib/settings';
+import { locationsForWidget } from '@/lib/locations';
+import { photoQuoteMode } from '@/lib/photoquote';
 
 export async function OPTIONS(req: Request, { params }: { params: Promise<{ key: string }> }) {
   return new Response(null, { status: 204, headers: corsHeaders(await companyByKey((await params).key), req.headers.get('origin')) });
@@ -16,6 +18,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ key: str
       waitlist: s.scheduling.waitlist, dailyDiscounts: s.marketing.dailyDiscounts, referralsEnabled: s.marketing.referralsEnabled,
       refereeDiscountCents: Math.round(s.marketing.refereeDiscount * 100), codes: true,
       portalUrl: `${(process.env.APP_URL || new URL(req.url).origin).replace(/\/$/, '')}/portal/${company.key}`,
+      locations: await locationsForWidget(company),
+      photoQuote: photoQuoteMode(company), photoMax: s.photoQuotes.maxPhotos,
     };
     return json({ ...config, growth }, { headers });
   });

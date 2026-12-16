@@ -52,3 +52,18 @@ export function selectionSummary(config: CompanyConfig, sel: { serviceId: string
   });
   return { service, freq, rooms: `${bed}, ${sel.bathrooms} bath`, extras };
 }
+
+/** A wall-clock time in a time zone (date "2026-01-31", time "09:00") as a real instant. */
+export function zonedToUtc(date: string, hhmm: string, timeZone: string): Date {
+  const [y, m, d] = date.split('-').map(Number);
+  const [h, mi] = hhmm.split(':').map(Number);
+  const guess = Date.UTC(y, m - 1, d, h, mi);
+  const offset = (t: number) => {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      .formatToParts(new Date(t)).filter((x) => x.type !== 'literal').map((x) => [x.type, Number(x.value)]));
+    return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - t;
+  };
+  let t = guess - offset(guess);
+  t = guess - offset(t); // second pass settles daylight-saving edges
+  return new Date(t);
+}

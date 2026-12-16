@@ -1,4 +1,4 @@
-import type { BookingAdapter, BookingResult, CodeResult, Customer, Growth, PaymentStep } from './api.ts';
+import type { BookingAdapter, BookingResult, CodeResult, Customer, Growth, PaymentStep, PhotoQuoteResult } from './api.ts';
 import { ApiError } from './api.ts';
 import type { CompanyConfig, Quote, Selection } from './engine/types.ts';
 import { QuoteError } from './engine/types.ts';
@@ -23,6 +23,7 @@ interface State {
   submitting: boolean; result?: BookingResult; payment?: PaymentStep; sumOpen: boolean;
   lastRecurringFreq: string;
   waitlist: boolean; code: string; codeResult?: CodeResult; codeError?: string; codeBusy: boolean; referral?: string;
+  photo: { open: boolean; shots: string[]; busy: boolean; error?: string; result?: PhotoQuoteResult; name: string; contact: string; reading: number };
 }
 
 export interface WidgetOptions { adapter: BookingAdapter; host: HTMLElement }
@@ -74,6 +75,7 @@ export class BookingWidget {
       customer: { firstName: '', lastName: '', email: '', phone: '', address: '', unit: '', city: '', access: 'home', notes: '' },
       marketing: false, terms: false, website: '', errors: {}, submitting: false, sumOpen: false, lastRecurringFreq: popular,
       waitlist: false, code: '', codeBusy: false,
+      photo: { open: false, shots: [], busy: false, name: '', contact: '', reading: 0 },
     };
     try {
       const q = new URLSearchParams(location.search);
@@ -160,8 +162,9 @@ export class BookingWidget {
     const extra = q && !preview ? this.extraDiscounts(q.totalCents) : [];
     const lines = (q ? q.lines.filter((l) => !(preview && l.kind === 'tax'))
       .map((l) => `<div class="ln ${l.kind === 'discount' ? 'disc' : ''}"><span>${esc(l.label)}</span><span>${this.money(l.cents)}</span></div>`).join('') : '')
-      + extra.map((x) => `<div class="ln disc"><span>${esc(x.label)}</span><span>-${this.money(x.cents)}</span></div>`).join('');
-    const rec = q?.recurring ? `<div class="rec">Then <b>${this.money(q.recurring.totalCents)}</b> ${esc(freq.label.toLowerCase())}${preview ? ', before tax' : ''}</div>` : '';
+      + extra.map((x) => `<div class="ln ${x.cents > 0 ? 'disc' : ''}"><span>${esc(x.label)}</span><span>${x.cents > 0 ? '-' : '+'}${this.money(Math.abs(x.cents))}</span></div>`).join('');
+    const recLoc = q?.recurring && !preview ? (this.locationAdjust(q.recurring.totalCents)?.cents ?? 0) : 0;
+    const rec = q?.recurring ? `<div class="rec">Then <b>${this.money(q.recurring.totalCents + recLoc)}</b> ${esc(freq.label.toLowerCase())}${preview ? ', before tax' : ''}</div>` : '';
     return `<aside class="sum ${s.sumOpen ? 'open' : ''}" aria-label="Price summary">
       <h4>${esc(svc.name)}${freq.id !== 'once' ? `, ${esc(freq.label.toLowerCase())}` : ''}</h4>
       <div class="meta">${meta}</div>${lines}
@@ -189,6 +192,7 @@ export class BookingWidget {
       <div class="postal"><input class="inp ${p.status === 'bad' || p.status === 'invalid' ? 'err' : ''}" id="cb-postal" data-field="postal" autocomplete="postal-code" inputmode="text" placeholder="T2P 1J9" value="${esc(p.value)}" maxlength="10">
       <button class="btn ghost" data-act="postal-check">Check</button></div>${status}
       <h3>What kind of clean?</h3><div class="cards three">${services}</div>
+      ${this.vPhoto()}
       <h3>About your home</h3>
       <div class="seg" role="group" aria-label="Home type">${h.homeTypes.map((t) => `<button class="card" data-act="home" data-id="${esc(t.id)}" aria-pressed="${s.sel.homeTypeId === t.id}"><b>${esc(t.label)}</b></button>`).join('')}</div>
       <div class="row two" style="margin-top:14px">
@@ -203,6 +207,58 @@ export class BookingWidget {
       </div>
       <div style="margin-top:14px;max-width:420px"><label class="f" for="cb-sqft">Size of your home</label>
         <select class="inp" id="cb-sqft" data-field="sqft">${h.sqftBands.map((b) => `<option value="${esc(b.id)}" ${b.id === s.sel.sqftBandId ? 'selected' : ''}>${esc(b.label)}</option>`).join('')}</select></div>`;
+  }
+
+  private vPhoto() {
+    const mode = this.growth.photoQuote;
+    if (!mode || mode === 'off' || !this.adapter.photoQuote) return '';
+    const ph = this.s.photo, max = this.growth.photoMax ?? 6;
+    if (!ph.open && !ph.result) return `<button class="photo-cta" data-act="photo-open">${icons.sparkle.replace('width="28" height="28"', 'width="20" height="20"')}<span><b>Not sure? Get a price from photos</b><small>${mode === 'ai' ? 'Snap a few rooms and we fill in your home details for you.' : 'Send a few photos and we will reply with your exact price.'}</small></span></button>`;
+    if (ph.result) {
+      const r = ph.result;
+      if (r.mode === 'office') return `<div class="photo-box"><p class="ok-t">${icons.check} Photos sent. We will email or text you a quote shortly.</p><p class="hint" style="margin:6px 0 0">You can keep going and book now too; the cleaner will see your photos.</p></div>`;
+      return `<div class="photo-box"><p class="ok-t">${icons.check} Estimate from your photos${r.quoteCents ? `: about ${this.money(r.quoteCents)}` : ''}</p>
+        ${r.notes ? `<p style="margin:6px 0 0">${esc(r.notes)}</p>` : ''}
+        <p class="hint" style="margin:6px 0 0">We filled in your home details below. Check them and change anything we got wrong.${r.confidence === 'low' ? ' The photos did not show everything, so please double-check the room count.' : ''}</p>
+        <button class="link" data-act="photo-reset" style="margin-top:6px">Use different photos</button></div>`;
+    }
+    const thumbs = ph.shots.map((src, i) => `<span class="thumb"><img src="${src}" alt="Photo ${i + 1}"><button data-act="photo-del" data-id="${i}" aria-label="Remove photo">&times;</button></span>`).join('');
+    const office = mode === 'office';
+    return `<div class="photo-box">
+      <b>${office ? 'Send us photos for a quote' : 'Get a price from photos'}</b>
+      <p class="hint" style="margin:4px 0 10px">Kitchen, bathrooms and the main living area work best. Up to ${max} photos.</p>
+      <div class="thumbs">${thumbs}${ph.shots.length < max ? `<label class="thumb add">${ph.reading ? '...' : '+'}<input type="file" accept="image/*" multiple data-field="photos" style="display:none"></label>` : ''}</div>
+      ${office ? `<div class="row two" style="margin-top:10px"><div><label class="f" for="cb-ph-name">Your name</label><input class="inp" id="cb-ph-name" data-field="ph-name" value="${esc(ph.name)}"></div>
+        <div><label class="f" for="cb-ph-contact">Email or phone</label><input class="inp" id="cb-ph-contact" data-field="ph-contact" value="${esc(ph.contact)}"></div></div>` : ''}
+      ${ph.error ? `<p class="err-t">${esc(ph.error)}</p>` : ''}
+      <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn" data-act="photo-send" ${ph.shots.length && !ph.busy && !ph.reading ? '' : 'disabled'}>${ph.busy ? (office ? 'Sending...' : 'Looking at your photos...') : office ? 'Send photos' : 'Get my estimate'}</button>
+      <button class="btn ghost" data-act="photo-close">Cancel</button></div></div>`;
+  }
+
+  private async sendPhotos() {
+    const s = this.s, ph = s.photo, mode = this.growth.photoQuote;
+    if (!this.adapter.photoQuote || !ph.shots.length) return;
+    const contact = ph.contact.trim();
+    if (mode === 'office' && !EMAIL_RE.test(contact) && contact.replace(/\D/g, '').length < 10) { ph.error = 'Add your email or phone so we can send your quote.'; this.render(); return; }
+    ph.busy = true; ph.error = undefined; this.render();
+    try {
+      const r = await this.adapter.photoQuote({ photos: ph.shots, selection: { ...s.sel, postalCode: s.postal.status === 'ok' ? s.postal.value : '' },
+        firstName: ph.name || s.customer.firstName || undefined, email: EMAIL_RE.test(contact) ? contact : s.customer.email || undefined, phone: EMAIL_RE.test(contact) ? s.customer.phone || undefined : contact || undefined });
+      ph.result = r; ph.open = false;
+      if (r.selection) { const keep = s.sel.postalCode; s.sel = { ...r.selection, postalCode: keep }; }
+      this.emit('photo_quote', { mode: r.mode, quoteCents: r.quoteCents });
+    } catch (e) { ph.error = (e as Error).message; }
+    ph.busy = false; this.saveDraft(); this.render();
+  }
+
+  private async readPhotos(files: FileList) {
+    const ph = this.s.photo, max = this.growth.photoMax ?? 6;
+    const list = Array.from(files).filter((f) => f.type.startsWith('image/')).slice(0, max - ph.shots.length);
+    ph.reading = list.length; ph.error = undefined; this.render();
+    for (const f of list) {
+      try { ph.shots.push(await shrink(f)); } catch { ph.error = 'One photo could not be read. Try a JPG or PNG.'; }
+      ph.reading--; this.render();
+    }
   }
 
   private vExtras() {
@@ -402,6 +458,11 @@ export class BookingWidget {
       case 'day': s.date = id; s.windowId = undefined; s.waitlist = false; break;
       case 'win': s.windowId = id; s.waitlist = t.dataset.wl === '1'; break;
       case 'code': this.applyCode(); return;
+      case 'photo-open': s.photo.open = true; break;
+      case 'photo-close': s.photo.open = false; s.photo.error = undefined; break;
+      case 'photo-del': s.photo.shots.splice(Number(id), 1); break;
+      case 'photo-send': this.sendPhotos(); return;
+      case 'photo-reset': s.photo = { open: true, shots: [], busy: false, name: s.photo.name, contact: s.photo.contact, reading: 0 }; break;
       case 'next': return this.next();
       case 'back': this.go(s.step - 1); return;
       case 'goto': if (Number(id) < s.step) this.go(Number(id)); return;
@@ -431,6 +492,8 @@ export class BookingWidget {
         return;
       }
       case 'hp': s.website = t.value; return;
+      case 'ph-name': s.photo.name = t.value; return;
+      case 'ph-contact': s.photo.contact = t.value; return;
       case 'code': s.code = t.value.toUpperCase(); if (s.codeResult || s.codeError) { s.codeResult = undefined; s.codeError = undefined; } return;
     }
   }
@@ -439,6 +502,7 @@ export class BookingWidget {
     const s = this.s;
     switch (t.dataset.field) {
       case 'sqft': s.sel.sqftBandId = t.value; break;
+      case 'photos': if (t.files?.length) this.readPhotos(t.files); return;
       case 'mod': s.sel.modifiers = t.checked ? [...new Set([...s.sel.modifiers, t.dataset.id!])] : s.sel.modifiers.filter((m) => m !== t.dataset.id); break;
       case 'terms': s.terms = t.checked; break;
       case 'marketing': s.marketing = t.checked; break;
@@ -530,9 +594,18 @@ export class BookingWidget {
     return this.growth.dailyDiscounts?.[String(new Date(Date.UTC(y, m - 1, d)).getUTCDay())] ?? 0;
   }
   /** Coupon / referral / daily discounts the server will apply, shown so the total the customer sees is the one they pay. */
+  /** Price adjustment for the location that covers this postal code (longest prefix wins), in cents. */
+  private locationAdjust(total: number) {
+    const pc = normalizePostal(this.s.postal.value || '');
+    let best: { name: string; adjustBps: number } | null = null, len = -1;
+    for (const l of this.growth.locations ?? []) for (const p of l.prefixes) { const n = normalizePostal(p); if (n && pc.startsWith(n) && n.length > len) { best = l; len = n.length; } }
+    return best && best.adjustBps ? { label: `${best.name} area pricing`, cents: Math.round(total * best.adjustBps / 10000) } : null;
+  }
   private extraDiscounts(total: number) {
     const s = this.s, out: { label: string; cents: number }[] = [];
-    let left = total;
+    const loc = this.locationAdjust(total);
+    if (loc) out.push({ label: loc.label, cents: -loc.cents });
+    let left = total + (loc?.cents ?? 0);
     const cr = s.codeResult;
     if (cr?.kind === 'coupon' || cr?.kind === 'referral') {
       const off = Math.min(left, cr.type === 'percent' ? Math.round(left * (cr.amount ?? 0) / 10000) : (cr.discountCents ?? cr.amount ?? 0));
@@ -587,6 +660,7 @@ export class BookingWidget {
         idempotencyKey: this.idemKey, source: { url: location.href, referrer: document.referrer || undefined, utm }, website: s.website,
         sessionKey: this.idemKey, waitlist: s.waitlist || undefined, referralCode: s.referral,
         couponCode: s.codeResult && s.codeResult.kind !== 'gift' ? s.codeResult.code : undefined, giftCardCode: s.codeResult?.kind === 'gift' ? s.codeResult.code : undefined,
+        photoQuoteToken: s.photo.result?.token,
       });
       s.result = res;
       if (res.status === 'pending_payment' && res.payment) { s.payment = res.payment; s.submitting = false; this.render(); return; }
@@ -683,4 +757,22 @@ function loadStripe(): Promise<any> {
     sc.onload = () => res(w.Stripe); sc.onerror = rej;
     document.head.appendChild(sc);
   }));
+}
+
+/** Photos go up as JPEGs no wider than 1280px, so a phone picture is ~200 KB instead of 5 MB. */
+function shrink(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, 1280 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+      c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL('image/jpeg', 0.8));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('unreadable')); };
+    img.src = url;
+  });
 }

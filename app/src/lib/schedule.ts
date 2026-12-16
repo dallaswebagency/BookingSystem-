@@ -6,6 +6,7 @@ import { companyNow, monthSlots, daySlots, type DaySlots } from '@engine/availab
 import { normalizePostal } from '@engine/pricing.ts';
 import { withDefaults } from './settings';
 import { toMin, weekdayOf } from './format';
+import { busyClash, refreshBusySoon } from './gcal';
 
 const ACTIVE = ['scheduled', 'pending_payment'] as const;
 
@@ -17,12 +18,20 @@ export async function activeBookings(companyId: number, from: string, to: string
   ));
 }
 
+/** Active providers, with their Google Calendar busy times attached (when they've connected a calendar). */
 export async function providersOf(companyId: number) {
   const db = await getDb();
-  return db.select().from(schema.users).where(and(eq(schema.users.companyId, companyId), eq(schema.users.role, 'provider'), eq(schema.users.active, true)));
+  const [people, links] = await Promise.all([
+    db.select().from(schema.users).where(and(eq(schema.users.companyId, companyId), eq(schema.users.role, 'provider'), eq(schema.users.active, true))),
+    db.select({ userId: schema.calendarLinks.userId, busy: schema.calendarLinks.busy }).from(schema.calendarLinks).where(and(eq(schema.calendarLinks.companyId, companyId), eq(schema.calendarLinks.kind, 'provider'))),
+  ]);
+  return people.map((p) => {
+    const l = links.find((x) => x.userId === p.id);
+    return l?.busy.length ? { ...p, profile: { ...p.profile, calendarBusy: l.busy } } : p;
+  });
 }
 
-export interface JobShape { date: string; windowId: string; serviceId?: string; postalCode?: string; frequencyId?: string; excludeBookingId?: number }
+export interface JobShape { date: string; windowId: string; serviceId?: string; postalCode?: string; frequencyId?: string; excludeBookingId?: number; locationId?: number | null }
 
 /** Why a provider can't take a job, or null when they can. */
 export function providerBlocker(company: Company, p: User, job: JobShape, bookings: Booking[]): string | null {
@@ -30,6 +39,7 @@ export function providerBlocker(company: Company, p: User, job: JobShape, bookin
   const w = company.config.schedule.windows.find((x) => x.id === job.windowId);
   if (!w) return 'Unknown time';
   if (prof.daysOff?.some((d) => d.date === job.date)) return 'Day off';
+  if (job.locationId && p.locationId && p.locationId !== job.locationId) return 'Works at another location';
   const hours = prof.hours?.[String(weekdayOf(job.date))];
   if (prof.hours && !hours) return 'Not working that day';
   if (hours && (toMin(w.start) < toMin(hours.start) || toMin(w.start) >= toMin(hours.end))) return 'Outside working hours';
@@ -40,10 +50,12 @@ export function providerBlocker(company: Company, p: User, job: JobShape, bookin
     if (!prof.areaPrefixes.some((a) => pc.startsWith(normalizePostal(a)))) return "Doesn't cover this area";
   }
   if (bookings.some((b) => b.providerId === p.id && b.date === job.date && b.windowId === job.windowId && b.id !== job.excludeBookingId)) return 'Already booked then';
+  if (busyClash(company, prof.calendarBusy, job.date, w.start, w.end)) return 'Busy in Google Calendar';
   return null;
 }
 
 export async function providerOptions(company: Company, job: JobShape) {
+  await refreshBusySoon(company);
   const [providers, bookings] = await Promise.all([providersOf(company.id), activeBookings(company.id, job.date, job.date)]);
   return providers
     .map((p) => ({ provider: p, blocker: providerBlocker(company, p, job, bookings), jobsThatDay: bookings.filter((b) => b.providerId === p.id).length }))
@@ -72,6 +84,7 @@ export async function monthAvailability(company: Company, yearMonth: string, opt
   for (const b of bookings) counts[`${b.date}|${b.windowId}`] = (counts[`${b.date}|${b.windowId}`] ?? 0) + 1;
 
   if (settings.scheduling.spotsFromProviders) {
+    await refreshBusySoon(company);
     const providers = await providersOf(company.id);
     const [y, m] = yearMonth.split('-').map(Number);
     const days = new Date(Date.UTC(y, m, 0)).getUTCDate();

@@ -22,7 +22,7 @@ export async function startSession(area: Area, userId: number, impersonatorId?: 
   const db = await getDb();
   const id = randomToken(32);
   await db.insert(schema.sessions).values({ id, userId, impersonatorId: impersonatorId ?? null, expiresAt: new Date(Date.now() + DAYS_30) });
-  (await cookies()).set(COOKIE[area], id, { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/', maxAge: DAYS_30 / 1000 });
+  (await cookies()).set(COOKIE[area], id, { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production' && process.env.COOKIE_INSECURE !== '1', path: '/', maxAge: DAYS_30 / 1000 });
 }
 
 export async function endSession(area: Area) {

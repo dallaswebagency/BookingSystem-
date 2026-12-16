@@ -8,6 +8,7 @@ import { Flash, StatusPill } from '@/components/ui';
 import { duration, longDate, moneyFor, selectionSummary, windowLabel } from '@/lib/format';
 import { one, type SP } from '@/lib/params';
 import { proNav, ProRight } from '../../nav';
+import { OfflineForm } from '@/components/ProApp';
 import { proStartAction, proFinishAction, proRunningLateAction, proOnMyWayAction, tickAction, uploadAction } from '../../actions';
 
 export const metadata = { title: 'Job' };
@@ -40,10 +41,10 @@ export default async function ProJob({ params, searchParams }: { params: Promise
       <div className="mb-4 mt-2 flex flex-wrap items-center gap-2"><h1 className="text-[22px] font-semibold">{longDate(b.date, cfg.company.locale)}</h1>{b.startedAt && open ? <span className="pill bg-sky-50 text-sky-700">In progress since {b.startedAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span> : <StatusPill status={b.status} />}</div>
 
       {open && <div className="mb-5 flex flex-wrap gap-2">
-        {!b.startedAt && !b.flags.onTheWayAt && <form action={proOnMyWayAction} className="flex gap-1"><H /><select name="eta" className="input w-auto"><option value="10">10 min</option><option value="20">20 min</option><option value="30">30 min</option><option value="45">45 min</option></select><button className="btn-ghost">I&apos;m on my way</button></form>}
-        {!b.startedAt && <form action={proStartAction}><H /><button className="btn-primary">Clock in / start job</button></form>}
-        <form action={proFinishAction}><H /><button className={b.startedAt ? 'btn-primary' : 'btn-ghost'}>Clock out / job done</button></form>
-        <form action={proRunningLateAction} className="flex gap-1"><H /><select name="minutes" className="input w-auto"><option value="15">15 min</option><option value="30">30 min</option><option value="60">1 hour</option></select><button className="btn-ghost">Tell customer I&apos;m late</button></form>
+        {!b.startedAt && !b.flags.onTheWayAt && <OfflineForm k={key} type="onmyway" bookingId={b.id} action={proOnMyWayAction} className="flex gap-1"><H /><select name="eta" className="input w-auto"><option value="10">10 min</option><option value="20">20 min</option><option value="30">30 min</option><option value="45">45 min</option></select><button className="btn-ghost">I&apos;m on my way</button></OfflineForm>}
+        {!b.startedAt && <OfflineForm k={key} type="start" bookingId={b.id} action={proStartAction}><H /><button className="btn-primary">Clock in / start job</button></OfflineForm>}
+        <OfflineForm k={key} type="finish" bookingId={b.id} action={proFinishAction}><H /><button className={b.startedAt ? 'btn-primary' : 'btn-ghost'}>Clock out / job done</button></OfflineForm>
+        <OfflineForm k={key} type="late" bookingId={b.id} action={proRunningLateAction} className="flex gap-1"><H /><select name="minutes" className="input w-auto"><option value="15">15 min</option><option value="30">30 min</option><option value="60">1 hour</option></select><button className="btn-ghost">Tell customer I&apos;m late</button></OfflineForm>
       </div>}
 
       <div className="grid gap-5 md:grid-cols-[1fr_320px]">
@@ -66,11 +67,11 @@ export default async function ProJob({ params, searchParams }: { params: Promise
           {checklist && (
             <section className="card p-5">
               <h2 className="mb-3 text-[16px] font-semibold">Checklist: {checklist.name}</h2>
-              <form action={tickAction} className="space-y-2">
+              <OfflineForm k={key} type="tick" bookingId={b.id} action={tickAction} className="space-y-2">
                 <H /><input type="hidden" name="checklistId" value={checklist.id} />
                 {checklist.items.map((it) => <label key={it.id} className="flex items-center gap-2.5 rounded-lg border border-line px-3 py-2.5"><input type="checkbox" name={`item.${it.id}`} defaultChecked={!!progress?.done[it.id]} className="h-5 w-5" /> {it.label}</label>)}
                 <button className="btn-primary" disabled={!open}>Save progress</button>
-              </form>
+              </OfflineForm>
             </section>
           )}
 

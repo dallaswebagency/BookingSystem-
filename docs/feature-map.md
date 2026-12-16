@@ -8,7 +8,17 @@ Status: **R1** = built in round 1 (core), **R2** = next round (money makers), **
 
 Built and tested end to end: everything marked R1 and R2 below, plus these R3 items: checklists with live progress, job photos, hiring funnel with one-click "hire as provider", email/SMS campaigns, staff members. Also built: quotes the customer books with one click, invoices, gift card sales page, waiting list, daily discounts, tips, referral links, contact form, public reviews page, "running late" message, provider open-jobs board, CSV import and export, reports.
 
-Not built yet (still R3): map view on the calendar, teams (two providers as one crew), automatic provider payouts (Stripe Connect), translation, Google Calendar sync, per-location spot limits, provider pairing and split job length, customer picking a specific provider. Skip as planned: website builder, blog, powered-by badges.
+Added in v3 (beyond BookingKoala):
+- **Review booster**: one-tap star links in the thank-you email and text, happy customers go to Google with their words copied, low ratings go privately to the owner and into Leads, a second ask if not rated, click tracking.
+- **Two-way text inbox**: Twilio replies land in Admin > Text inbox, threaded and matched to the customer or provider, reply from the dashboard, STOP/START respected, signed webhooks.
+- **Google Calendar two-way sync**: bookings on office calendars, each provider's jobs on theirs, providers' own events block availability and auto-assign. Needs GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET.
+- **Win-back**: lapsed customers get a nudge, then an offer with a coupon; they also show up in Leads > Lapsed.
+- **Memberships**: monthly plans with a discount on every clean, card billed monthly, 3 failed tries cancels, upcoming visits re-priced on join/cancel, public sign-up page.
+- **Multiple locations**: postal-code routing, per-location price adjustment, phone and email, providers and staff tied to a location, location switcher across the dashboard.
+- **Staff app**: installable on the phone, works offline (taps queue and send later), push alerts for new and changed jobs.
+- **AI photo quotes**: customers upload photos on the booking form; an AI model (ANTHROPIC_API_KEY) reads them against the company's price list and fills in the form. Without a key, photos go to the office as a lead.
+
+Not built yet: map view on the calendar, teams (two providers as one crew), automatic provider payouts (Stripe Connect), translation, per-location spot limits, provider pairing and split job length, customer picking a specific provider. Skip as planned: website builder, blog, powered-by badges.
 
 ## Admin navigation
 

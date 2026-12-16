@@ -6,6 +6,11 @@ import { PageHeader, Tabs, Empty, Flash } from '@/components/ui';
 import { moneyFor, WEEKDAYS } from '@/lib/format';
 import { one, type SP } from '@/lib/params';
 import { couponAction, giftCardAdminAction, campaignAction } from '../growth-actions';
+import { membershipStats } from '@/lib/memberships';
+import { winBackStats, lapsedCustomers } from '@/lib/winback';
+import { reviewStats } from '@/lib/reviews';
+import { fullName } from '@/lib/auth';
+import { inArray } from 'drizzle-orm';
 
 export const metadata = { title: 'Marketing' };
 
@@ -33,6 +38,36 @@ export default async function Marketing({ searchParams }: { searchParams: SP }) 
         <input name="recipientName" placeholder="Recipient name" className="input" /><input name="recipientEmail" type="email" placeholder="Recipient email (we email the code)" className="input" />
         <input name="purchaserName" placeholder="From (blank = your company)" className="input" /><textarea name="message" placeholder="Message" rows={2} className="input" />
         <button className="btn-primary w-full">Create</button><p className="text-[12.5px] text-muted">For giveaways and paid-in-person cards. Customers can buy online at /gift/{company.key}.</p></form>
+    </div>;
+  } else if (tab === 'members') {
+    const st = await membershipStats(company.id);
+    const live = st.rows.filter((m) => m.status !== 'cancelled' && m.status !== 'pending');
+    const people = live.length ? await db.select().from(schema.users).where(inArray(schema.users.id, live.map((m) => m.customerId))) : [];
+    body = <div className="space-y-5">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <div className="card p-4"><div className="text-muted">Members</div><div className="text-[24px] font-semibold">{st.members}</div></div>
+        <div className="card p-4"><div className="text-muted">Monthly recurring</div><div className="text-[24px] font-semibold">{fmt(st.mrrCents)}</div></div>
+        <div className="card p-4"><div className="text-muted">Payment problems</div><div className="text-[24px] font-semibold">{st.pastDue}</div></div>
+        <div className="card p-4"><div className="text-muted">Sign-up page</div><a href={`/member/${company.key}`} target="_blank" className="text-brand-700 underline">/member/{company.key}</a>{!settings.memberships.enabled && <div className="text-[13px] text-pink-700">Turned off in Settings</div>}</div>
+      </div>
+      <div className="card overflow-x-auto">{live.length === 0 ? <Empty>No members yet. Set up plans in <Link href="/admin/settings/memberships" className="underline">Settings &gt; Memberships</Link>, then share the sign-up page or add members from a customer&apos;s page.</Empty> : (
+        <table className="table min-w-[640px]"><thead><tr><th>Customer</th><th>Plan</th><th>Status</th><th>Next billing</th><th className="text-right">Per month</th></tr></thead>
+          <tbody>{live.map((m) => { const p = people.find((x) => x.id === m.customerId); return <tr key={m.id}><td><Link href={`/admin/customers/${m.customerId}?tab=membership`} className="font-medium text-brand-700 hover:underline">{p ? fullName(p) : m.customerId}</Link></td><td>{m.planName} ({m.discountBps / 100}% off)</td><td className={m.status === 'past_due' ? 'text-pink-700' : ''}>{m.status === 'past_due' ? `Payment failed (${m.failures})` : 'Active'}{m.billing === 'manual' ? ' · office collects' : ''}</td><td>{m.nextBillingDate}</td><td className="text-right">{fmt(m.priceCents)}</td></tr>; })}</tbody></table>)}</div>
+    </div>;
+  } else if (tab === 'winback') {
+    const [st, lapsed, rv] = await Promise.all([winBackStats(company.id), lapsedCustomers(company), reviewStats(company.id)]);
+    const wb = settings.winback;
+    body = <div className="space-y-5">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <div className="card p-4"><div className="text-muted">Customers with nothing booked</div><div className="text-[24px] font-semibold">{lapsed.length}</div></div>
+        <div className="card p-4"><div className="text-muted">Win-back emails sent</div><div className="text-[24px] font-semibold">{st.sent}</div></div>
+        <div className="card p-4"><div className="text-muted">Came back and booked</div><div className="text-[24px] font-semibold">{st.won}</div></div>
+        <div className="card p-4"><div className="text-muted">Still to call</div><Link href="/admin/leads?kind=lapsed" className="text-[24px] font-semibold text-brand-700">{st.open}</Link></div>
+      </div>
+      <div className="card p-5"><h2 className="font-semibold">How it runs</h2><p className="mt-1 text-muted">{wb.enabled ? `On. After ${wb.firstDays} days with no clean and nothing booked, a friendly message goes out${wb.secondDays ? `; after ${wb.secondDays} days, an offer${wb.coupon ? ` with code ${wb.coupon}` : ''}` : ''}.` : 'Off.'} <Link href="/admin/settings/winback" className="text-brand-700 underline">Change</Link></p></div>
+      <div className="card p-5"><h2 className="font-semibold">Review booster</h2>
+        <p className="mt-1 text-muted">{rv.count} ratings from {rv.completed} finished jobs ({rv.completed ? Math.round((rv.count / rv.completed) * 100) : 0}%), average {rv.avg.toFixed(1)} ★. {rv.oneTap} came from the one-tap email or text links. {rv.google} happy customers clicked through to Google. {rv.low} low ratings went privately to you. <Link href="/admin/reviews" className="text-brand-700 underline">See ratings</Link></p>
+        {!settings.general.googleReviewUrl && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-amber-900">Add your Google review link in <Link href="/admin/settings/general" className="underline">Settings &gt; General</Link> so happy customers can post on Google.</p>}</div>
     </div>;
   } else if (tab === 'campaigns') {
     const sent = await db.select().from(schema.activityLogs).where(sql`${schema.activityLogs.companyId} = ${company.id} and ${schema.activityLogs.action} = 'Sent campaign'`).orderBy(desc(schema.activityLogs.createdAt)).limit(20);
@@ -81,7 +116,7 @@ export default async function Marketing({ searchParams }: { searchParams: SP }) 
     <>
       <Flash msg={one(sp.msg) || undefined} error={one(sp.error) || undefined} />
       <PageHeader title="Marketing" sub="Coupons, gift cards, campaigns and the discounts that fill slow days." />
-      <Tabs current={tab} items={[{ key: 'coupons', label: 'Coupons & discounts', href: '/admin/marketing' }, { key: 'gift', label: 'Gift cards', href: '/admin/marketing?tab=gift' }, { key: 'campaigns', label: 'Campaigns', href: '/admin/marketing?tab=campaigns' }]} />
+      <Tabs current={tab} items={[{ key: 'coupons', label: 'Coupons & discounts', href: '/admin/marketing' }, { key: 'gift', label: 'Gift cards', href: '/admin/marketing?tab=gift' }, { key: 'campaigns', label: 'Campaigns', href: '/admin/marketing?tab=campaigns' }, { key: 'members', label: 'Memberships', href: '/admin/marketing?tab=members' }, { key: 'winback', label: 'Win-back & reviews', href: '/admin/marketing?tab=winback' }]} />
       {body}
     </>
   );

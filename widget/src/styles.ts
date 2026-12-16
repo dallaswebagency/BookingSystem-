@@ -86,6 +86,12 @@ textarea.inp{height:auto;min-height:84px;padding:12px 14px;resize:vertical}
 .day[aria-pressed=true] .off{color:var(--brand-ink)}
 .day.wl{background:#f5f3ff;color:#6d28d9;font-weight:500}
 .codebox{margin:16px 0 4px;max-width:420px}
+.photo-cta{all:unset;box-sizing:border-box;cursor:pointer;display:flex;gap:12px;align-items:center;width:100%;margin-top:14px;padding:14px 16px;border:1.5px dashed color-mix(in srgb,var(--brand) 45%,#cbd5e1);border-radius:14px;background:color-mix(in srgb,var(--brand) 5%,#fff)}
+.photo-cta:hover{border-color:var(--brand)}.photo-cta span{display:flex;flex-direction:column;gap:2px}.photo-cta small{color:var(--muted);font-size:13.5px}.photo-cta svg{color:var(--brand);flex:none}
+.photo-box{margin-top:14px;padding:14px 16px;border:1px solid var(--line,#e5e7eb);border-radius:14px;background:#fff}
+.thumbs{display:flex;flex-wrap:wrap;gap:8px}.thumb{position:relative;width:76px;height:76px;border-radius:10px;overflow:hidden;background:#f1f5f9}
+.thumb img{width:100%;height:100%;object-fit:cover}.thumb button{position:absolute;top:3px;right:3px;width:22px;height:22px;border-radius:50%;border:0;background:rgba(15,23,42,.7);color:#fff;cursor:pointer;line-height:20px;padding:0}
+.thumb.add{display:grid;place-items:center;font-size:28px;color:var(--muted);cursor:pointer;border:1.5px dashed #cbd5e1;background:#fff}
 .wins{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
 .win small.last{color:#b54708;font-weight:600}
 .loading{color:var(--muted);font-size:14px;padding:18px 0}
