@@ -19,7 +19,7 @@ function isOn(t: Tab, path: string, sp: URLSearchParams) {
   });
 }
 
-const Badge = ({ n }: { n?: number }) => (n ? <span className="absolute -right-2 -top-1 min-w-[18px] rounded-full bg-pink-600 px-1 text-center text-[10.5px] font-semibold leading-[18px] text-white">{n > 99 ? '99+' : n}</span> : null);
+const Badge = ({ n }: { n?: number }) => (n ? <span className="absolute -right-2.5 -top-1.5 grid h-[17px] min-w-[17px] place-items-center rounded-full bg-pink-600 px-1 text-[10px] font-semibold leading-none text-white ring-2 ring-white">{n > 99 ? '99+' : n}</span> : null);
 
 /** Fixed bottom bar with up to 4 tabs, an optional big "+" in the middle and an optional More sheet. */
 export function TabBar({ tabs, action, more, moreBadge, hideFrom = 'lg' }: { tabs: Tab[]; action?: { href: string; label: string }; more?: React.ReactNode; moreBadge?: number; hideFrom?: 'sm' | 'lg' }) {
@@ -31,14 +31,18 @@ export function TabBar({ tabs, action, more, moreBadge, hideFrom = 'lg' }: { tab
   const left = action ? tabs.slice(0, 2) : tabs;
   const right = action ? tabs.slice(2) : [];
   const hide = hideFrom === 'sm' ? 'sm:hidden' : 'lg:hidden';
+  const cell = (key: string, on: boolean, icon: IconName, label: string, badge?: number) => (
+    <>
+      <span className={`grid h-8 w-12 place-items-center rounded-full transition-colors min-[380px]:w-14 ${on ? 'bg-brand-100' : ''}`}>
+        <span className="relative"><Icon name={icon} className="size-[22px]" /><Badge n={badge} /></span>
+      </span>
+      <span className={`max-w-full truncate text-[11px] leading-tight ${on ? 'font-semibold' : 'font-medium'}`}>{label}</span>
+    </>
+  );
+  const cls = (on: boolean) => `flex min-w-0 flex-1 flex-col items-center gap-1 pb-1.5 pt-2 ${on ? 'text-brand-700' : 'text-muted'}`;
   const item = (t: Tab) => {
     const on = !open && isOn(t, path, sp);
-    return (
-      <Link key={t.href} href={t.href} className={`flex flex-1 flex-col items-center gap-0.5 pt-2 pb-1 text-[11px] font-medium ${on ? 'text-brand-700' : 'text-muted'}`} aria-current={on ? 'page' : undefined}>
-        <span className={`relative grid h-7 w-14 place-items-center rounded-full transition ${on ? 'bg-brand-50' : ''}`}><Icon name={t.icon} className="size-[22px]" /><Badge n={t.badge} /></span>
-        <span className="max-w-full truncate">{t.label}</span>
-      </Link>
-    );
+    return <Link key={t.href} href={t.href} className={cls(on)} aria-current={on ? 'page' : undefined}>{cell(t.href, on, t.icon, t.label, t.badge)}</Link>;
   };
   return (
     <>
@@ -53,19 +57,18 @@ export function TabBar({ tabs, action, more, moreBadge, hideFrom = 'lg' }: { tab
           </div>
         </div>
       )}
-      <nav className={`fixed inset-x-0 bottom-0 z-50 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur ${hide}`} aria-label="Main">
-        <div className="mx-auto flex max-w-xl items-stretch">
+      <nav className={`fixed inset-x-0 bottom-0 z-50 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] ${hide}`} aria-label="Main">
+        <div className="mx-auto flex max-w-xl items-stretch px-1">
           {left.map(item)}
           {action && (
-            <Link href={action.href} className="flex flex-1 flex-col items-center justify-center" aria-label={action.label}>
-              <span className="-mt-5 grid size-14 place-items-center rounded-full bg-brand-600 text-white shadow-lg ring-4 ring-white active:scale-95"><Icon name="plus" className="size-7" /></span>
-            </Link>
+            <div className="flex min-w-0 flex-1 items-center justify-center">
+              <Link href={action.href} className="grid size-12 place-items-center rounded-2xl bg-brand-600 text-white shadow-sm active:scale-95" aria-label={action.label}><Icon name="plus" className="size-6" /></Link>
+            </div>
           )}
           {right.map(item)}
           {more && (
-            <button type="button" onClick={() => setOpen((o) => !o)} className={`flex flex-1 flex-col items-center gap-0.5 pt-2 pb-1 text-[11px] font-medium ${open ? 'text-brand-700' : 'text-muted'}`} aria-expanded={open}>
-              <span className={`relative grid h-7 w-14 place-items-center rounded-full ${open ? 'bg-brand-50' : ''}`}><Icon name={open ? 'x' : 'menu'} className="size-[22px]" /><Badge n={open ? 0 : moreBadge} /></span>
-              <span>More</span>
+            <button type="button" onClick={() => setOpen((o) => !o)} className={cls(open)} aria-expanded={open}>
+              {cell('more', open, open ? 'x' : 'menu', 'More', open ? 0 : moreBadge)}
             </button>
           )}
         </div>
