@@ -39,6 +39,7 @@ export interface CustomerProfile {
   referralCode?: string;
   referredBy?: number;
   deactivationRequested?: string;
+  homeNotes?: string; // access codes, pets, parking: shown to the cleaner on every job
 }
 
 export const users = pgTable('users', {
@@ -73,7 +74,7 @@ export interface BookingFlags {
   noCustomerEmails?: boolean; noProviderEmails?: boolean; noCancellationFee?: boolean;
   alertBeforeCharge?: boolean; waitlist?: boolean; remindedAt?: string; adminReminder?: string;
   couponCode?: string; couponCents?: number; dailyDiscountCents?: number; giftCardCode?: string; giftCardCents?: number; creditCents?: number; tipCents?: number;
-  quoteToken?: string; quoteSentAt?: string; checklistId?: string; providerBonusCents?: number; cardLinkSentAt?: string;
+  quoteToken?: string; quoteSentAt?: string; onTheWayAt?: string; etaMinutes?: number; skipped?: boolean; checklistId?: string; providerBonusCents?: number; cardLinkSentAt?: string;
 }
 
 export const recurringSeries = pgTable('recurring_series', {
@@ -279,7 +280,8 @@ export const jobMedia = pgTable('job_media', {
   companyId: integer('company_id').notNull(),
   bookingId: integer('booking_id').notNull().references(() => bookings.id),
   uploadedBy: integer('uploaded_by'),
-  file: text('file').notNull(), // path under data/uploads
+  file: text('file').notNull(), // path under data/uploads, or 'db' when stored in `data`
+  data: text('data'), // base64 image, used on hosts without a disk (Vercel)
   mime: text('mime').notNull(),
   caption: text('caption').notNull().default(''),
   kind: text('kind').$type<'before' | 'after' | 'other'>().notNull().default('other'),

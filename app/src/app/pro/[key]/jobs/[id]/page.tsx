@@ -8,7 +8,7 @@ import { Flash, StatusPill } from '@/components/ui';
 import { duration, longDate, moneyFor, selectionSummary, windowLabel } from '@/lib/format';
 import { one, type SP } from '@/lib/params';
 import { proNav, ProRight } from '../../nav';
-import { proStartAction, proFinishAction, proRunningLateAction, tickAction, uploadAction } from '../../actions';
+import { proStartAction, proFinishAction, proRunningLateAction, proOnMyWayAction, tickAction, uploadAction } from '../../actions';
 
 export const metadata = { title: 'Job' };
 const ACCESS: Record<string, string> = { home: 'Someone will be home', key: 'Key left for you', hidden: 'Key hidden', keep: 'You keep a key', code: 'Door / lockbox code', lockbox: 'Lockbox', concierge: 'Concierge / building manager' };
@@ -40,6 +40,7 @@ export default async function ProJob({ params, searchParams }: { params: Promise
       <div className="mb-4 mt-2 flex flex-wrap items-center gap-2"><h1 className="text-[22px] font-semibold">{longDate(b.date, cfg.company.locale)}</h1>{b.startedAt && open ? <span className="pill bg-sky-50 text-sky-700">In progress since {b.startedAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span> : <StatusPill status={b.status} />}</div>
 
       {open && <div className="mb-5 flex flex-wrap gap-2">
+        {!b.startedAt && !b.flags.onTheWayAt && <form action={proOnMyWayAction} className="flex gap-1"><H /><select name="eta" className="input w-auto"><option value="10">10 min</option><option value="20">20 min</option><option value="30">30 min</option><option value="45">45 min</option></select><button className="btn-ghost">I&apos;m on my way</button></form>}
         {!b.startedAt && <form action={proStartAction}><H /><button className="btn-primary">Clock in / start job</button></form>}
         <form action={proFinishAction}><H /><button className={b.startedAt ? 'btn-primary' : 'btn-ghost'}>Clock out / job done</button></form>
         <form action={proRunningLateAction} className="flex gap-1"><H /><select name="minutes" className="input w-auto"><option value="15">15 min</option><option value="30">30 min</option><option value="60">1 hour</option></select><button className="btn-ghost">Tell customer I&apos;m late</button></form>
@@ -58,6 +59,7 @@ export default async function ProJob({ params, searchParams }: { params: Promise
               {b.providerPayCents != null && <Row k="Your pay" v={<b>{fmt(b.providerPayCents)}{b.flags.tipCents ? ` incl. ${fmt(b.flags.tipCents)} tip` : ''}</b>} />}
               {settings.provider.showPrice && <Row k="Job price" v={fmt(b.totalCents)} />}
             </dl>
+            {c.profile.homeNotes && <p className="mt-3 rounded-lg bg-sky-50 px-3 py-2"><b>Home notes:</b> {c.profile.homeNotes}</p>}
             {(b.customerNote || b.providerNote) && <div className="mt-3 space-y-2">{b.customerNote && <p className="rounded-lg bg-canvas px-3 py-2"><b>Customer:</b> {b.customerNote}</p>}{b.providerNote && <p className="rounded-lg bg-amber-50 px-3 py-2"><b>Office:</b> {b.providerNote}</p>}</div>}
           </section>
 

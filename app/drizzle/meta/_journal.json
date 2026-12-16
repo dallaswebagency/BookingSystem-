@@ -15,6 +15,13 @@
       "when": 1797398129922,
       "tag": "0001_growth",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797401050986,
+      "tag": "0002_media_data",
+      "breakpoints": true
     }
   ]
 }

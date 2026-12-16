@@ -45,6 +45,21 @@ export async function proFinishAction(fd: FormData) {
   back(key, id, 'Clocked out and marked done. Thank you!');
 }
 
+export async function proOnMyWayAction(fd: FormData) {
+  const key = str(fd, 'key'), id = Number(fd.get('id'));
+  const { company, user, b } = await myJob(key, id);
+  const eta = Number(fd.get('eta')) || 20;
+  const db = await getDb();
+  await db.update(schema.bookings).set({ flags: { ...b.flags, onTheWayAt: new Date().toISOString(), etaMinutes: eta } }).where(eq(schema.bookings.id, b.id));
+  const [customer] = await db.select().from(schema.users).where(eq(schema.users.id, b.customerId));
+  const { notify } = await import('@/lib/notify');
+  const link = `${(process.env.APP_URL || '').replace(/\/$/, '')}/portal/${key}/bookings/${b.id}`;
+  await notify(company, 'lead_follow_up', { email: customer.email, phone: customer.phone, smsOptIn: customer.profile.smsOptIn },
+    { subject: `${user.firstName} is on the way`, message: `Hi ${customer.firstName}, ${user.firstName} from ${company.name} is on the way and should arrive in about ${eta} minutes. Follow along: ${link}` }, b.id);
+  await logActivity(company.id, user, 'On the way', 'booking', b.id, { eta });
+  back(key, id, `We told ${customer.firstName} you're on the way.`);
+}
+
 export async function proRunningLateAction(fd: FormData) {
   const key = str(fd, 'key'), id = Number(fd.get('id'));
   const { company, user, b } = await myJob(key, id);
@@ -97,18 +112,20 @@ export async function uploadAction(fd: FormData) {
   const files = fd.getAll('files').filter((f): f is File => f instanceof File && f.size > 0);
   if (!files.length) back(key, id, 'Choose a photo first.', true);
   const dir = path.join(process.cwd(), 'data', 'uploads', String(company.id), String(b.id));
-  await fs.mkdir(dir, { recursive: true });
+  const onDisk = !process.env.VERCEL;
+  if (onDisk) await fs.mkdir(dir, { recursive: true });
   const db = await getDb();
   let n = 0;
   for (const f of files.slice(0, 10)) {
-    if (!/^image\/(jpeg|png|webp|heic|heif)$/.test(f.type) || f.size > 15 * 1024 * 1024) continue;
+    if (!/^image\/(jpeg|png|webp|heic|heif)$/.test(f.type) || f.size > (onDisk ? 15 : 4) * 1024 * 1024) continue;
     const name = `${Date.now()}-${crypto.randomBytes(4).toString('hex')}.${f.type.split('/')[1].replace('jpeg', 'jpg')}`;
-    await fs.writeFile(path.join(dir, name), Buffer.from(await f.arrayBuffer()));
-    await db.insert(schema.jobMedia).values({ companyId: company.id, bookingId: b.id, uploadedBy: user.id, file: path.join(String(company.id), String(b.id), name), mime: f.type, kind: (str(fd, 'kind') || 'other') as 'before' | 'after' | 'other', caption: str(fd, 'caption') });
+    const buf = Buffer.from(await f.arrayBuffer());
+    if (onDisk) await fs.writeFile(path.join(dir, name), buf);
+    await db.insert(schema.jobMedia).values({ companyId: company.id, bookingId: b.id, uploadedBy: user.id, file: onDisk ? path.join(String(company.id), String(b.id), name) : 'db', data: onDisk ? null : buf.toString('base64'), mime: f.type, kind: (str(fd, 'kind') || 'other') as 'before' | 'after' | 'other', caption: str(fd, 'caption') });
     n++;
   }
   await logActivity(company.id, user, 'Uploaded job photos', 'booking', b.id, { count: n });
-  back(key, id, n ? `${n} photo${n > 1 ? 's' : ''} uploaded.` : 'Only JPG, PNG, WEBP or HEIC photos under 15 MB.', !n);
+  back(key, id, n ? `${n} photo${n > 1 ? 's' : ''} uploaded.` : `Only JPG, PNG, WEBP or HEIC photos under ${onDisk ? 15 : 4} MB.`, !n);
 }
 
 export async function proHoursAction(fd: FormData) {

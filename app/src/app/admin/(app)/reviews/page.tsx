@@ -24,7 +24,7 @@ export default async function Reviews({ searchParams }: { searchParams: SP }) {
   ]);
   return (
     <>
-      <PageHeader title="Ratings" sub="Every rating customers left after a job. Poor ratings also land in Leads so someone calls them." actions={<a href={`/reviews/${company.key}`} target="_blank" className="btn-ghost">Public reviews page</a>} />
+      <PageHeader title="Ratings" sub="Every rating customers left after a job. Poor ratings also land in Leads so someone calls them." actions={<a href={`/reviews/${company.key}?embed=1`} target="_blank" className="btn-ghost">Reviews widget for your site</a>} />
       <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="Ratings" value={Number(st.n)} /><Stat label="Average" value={`${st.avg} ★`} /><Stat label="5 stars" value={Number(st.five)} /><Stat label="3 stars or lower" value={Number(st.poor)} href="/admin/reviews?tab=poor" tone={Number(st.poor) ? 'warn' : undefined} />
       </div>

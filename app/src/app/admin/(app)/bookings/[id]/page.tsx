@@ -82,6 +82,7 @@ export default async function BookingDetail({ params, searchParams }: { params: 
                 <Row k="Extras" v={sum.extras.join(', ') || 'None'} />
                 <Row k="Address" v={<>{b.address.line1}{b.address.unit ? ` #${b.address.unit}` : ''}<br />{b.address.city} {b.address.postalCode}</>} />
                 <Row k="Access" v={ACCESS[b.access] ?? b.access} />
+                {b.flags.onTheWayAt && <Row k="On the way" v={`${new Date(b.flags.onTheWayAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}${b.flags.etaMinutes ? `, ETA ${b.flags.etaMinutes} min` : ''}`} />}
                 {b.startedAt && <Row k="Started" v={b.startedAt.toLocaleString()} />}
                 {b.completedAt && <Row k="Finished" v={b.completedAt.toLocaleString()} />}
               </div>
@@ -176,6 +177,7 @@ export default async function BookingDetail({ params, searchParams }: { params: 
                 <div className="text-muted">{c.phone}</div>
               </div>
             </div>
+            {c.profile.homeNotes && <div className="mt-3 rounded-lg bg-sky-50 px-3 py-2 text-[13.5px] text-sky-900">{c.profile.homeNotes}</div>}
             {c.profile.privateNote && <div className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-[13.5px] text-amber-900">{c.profile.privateNote}</div>}
             <div className="mt-3 flex flex-wrap gap-2">
               <Link href={`/admin/bookings/new?customer=${c.id}`} className="btn-ghost btn-sm">New booking</Link>
@@ -198,6 +200,8 @@ export default async function BookingDetail({ params, searchParams }: { params: 
               </> : null}
               {!!b.flags.tipCents && <Row k="Tip" v={fmt(b.flags.tipCents)} />}
               <div className="mt-2 flex justify-between border-t border-line pt-2 text-[16px] font-semibold"><span>Total</span><span>{fmt(b.totalCents)}</span></div>
+              {b.providerPayCents != null && (() => { const profit = b.totalCents - (b.quote.taxCents ?? 0) - b.providerPayCents; const base = b.totalCents - (b.quote.taxCents ?? 0); return (
+                <div className="mt-1 flex justify-between text-[13.5px]"><span className="text-muted">Job profit after pay and tax</span><span className={profit < 0 ? 'text-red-700' : 'text-emerald-700'}>{fmt(profit)}{base > 0 ? ` (${Math.round((profit / base) * 100)}%)` : ''}</span></div>); })()}
             </dl>
           </section>
 

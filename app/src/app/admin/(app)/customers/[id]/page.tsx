@@ -102,6 +102,7 @@ export default async function Customer({ params, searchParams }: { params: Promi
                 {avg && <p className="mt-2">Average rating given: <b>{avg}</b> ★ ({reviews.length})</p>}
                 {(c.profile.tags ?? []).length > 0 && <div className="mt-2 flex flex-wrap gap-1">{c.profile.tags!.map((t) => <span key={t} className="pill bg-canvas">{t}</span>)}</div>}
               </div>
+              {c.profile.homeNotes && <div className="card border-sky-200 bg-sky-50 p-5"><h2 className="mb-1 font-semibold">Home notes</h2><p className="whitespace-pre-line">{c.profile.homeNotes}</p></div>}
               {c.profile.privateNote && <div className="card border-amber-200 bg-amber-50 p-5"><h2 className="mb-1 font-semibold">Private note</h2><p className="whitespace-pre-line">{c.profile.privateNote}</p></div>}
             </div>
           </div>
@@ -115,6 +116,7 @@ export default async function Customer({ params, searchParams }: { params: Promi
           <input type="hidden" name="userId" value={c.id} />
           <PersonFields u={c} />
           <label className="block"><span className="label">Private note (office only, shown on every booking)</span><textarea name="privateNote" defaultValue={c.profile.privateNote} rows={3} className="input" /></label>
+          <label className="block"><span className="label">Home notes (shown to the cleaner on every job)</span><textarea name="homeNotes" defaultValue={c.profile.homeNotes} rows={3} className="input" /></label>
           <label className="block"><span className="label">Tags (comma separated)</span><input name="tags" defaultValue={(c.profile.tags ?? []).join(', ')} className="input" /></label>
           <div className="flex flex-wrap gap-5">
             <label className="flex items-center gap-2"><input type="checkbox" name="emailOptIn" defaultChecked={c.profile.emailOptIn !== false} /> Booking emails</label>

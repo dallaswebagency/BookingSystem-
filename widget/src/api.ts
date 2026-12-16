@@ -14,7 +14,7 @@ export interface BookingRequest {
   couponCode?: string; giftCardCode?: string; referralCode?: string; sessionKey?: string; waitlist?: boolean;
 }
 /** Growth options the server adds to the config (all optional, so older servers still work). */
-export interface Growth { waitlist?: boolean; dailyDiscounts?: Record<string, number>; referralsEnabled?: boolean; refereeDiscountCents?: number; codes?: boolean }
+export interface Growth { waitlist?: boolean; dailyDiscounts?: Record<string, number>; referralsEnabled?: boolean; refereeDiscountCents?: number; codes?: boolean; portalUrl?: string }
 export interface LeadPing { sessionKey: string; firstName?: string; lastName?: string; email?: string; phone?: string; step?: string; selection?: unknown; quoteCents?: number; date?: string; windowId?: string; url?: string }
 export interface CodeResult { kind: 'coupon' | 'gift' | 'referral'; code: string; label: string; discountCents?: number; type?: 'flat' | 'percent'; amount?: number; balanceCents?: number }
 export interface PaymentStep { provider: 'stripe'; publishableKey: string; clientSecret: string; mode: 'setup' | 'payment'; stripeAccount?: string }

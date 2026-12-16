@@ -11,6 +11,7 @@ import { WEEKDAYS } from '@/lib/format';
 import { one, type SP } from '@/lib/params';
 import { saveSettingsAction } from '../actions';
 import { createPersonAction, staffRoleAction } from '../../people-actions';
+import { calendarLink } from '@/lib/sign';
 
 export const metadata = { title: 'Settings' };
 
@@ -362,7 +363,7 @@ export default async function SettingsSection({ params, searchParams }: { params
       title = 'Booking form & embed code'; sub = 'Put your booking form on any website: WordPress, Wix, Squarespace, Webflow, Shopify, or plain HTML.';
       const embed = `<div id="cleanbook" data-company="${company.key}" data-api="${appUrl}"></div>\n<script src="${appUrl}/widget.js" async></script>`;
       body = <>
-        <Card title="Your booking page" sub="A hosted page you can link to from anywhere, no website needed.">
+        <Card title="Links to share" sub="Use these in Google Business, ads, texts and emails. They are forms, not a website: your site stays where it is.">
           <a href={`${appUrl}/book/${company.key}`} target="_blank" className="font-medium text-brand-700 underline">{appUrl}/book/{company.key}</a>
           <div className="flex flex-wrap gap-2 text-[13px]">
             <a className="btn-ghost btn-sm" target="_blank" href={`${appUrl}/portal/${company.key}`}>Customer login</a>
@@ -370,12 +371,15 @@ export default async function SettingsSection({ params, searchParams }: { params
             <a className="btn-ghost btn-sm" target="_blank" href={`${appUrl}/gift/${company.key}`}>Gift cards</a>
             <a className="btn-ghost btn-sm" target="_blank" href={`${appUrl}/contact/${company.key}`}>Contact / quote form</a>
             <a className="btn-ghost btn-sm" target="_blank" href={`${appUrl}/apply/${company.key}`}>Become a cleaner</a>
-            <a className="btn-ghost btn-sm" target="_blank" href={`${appUrl}/reviews/${company.key}`}>Reviews page</a>
+            <a className="btn-ghost btn-sm" target="_blank" href={`${appUrl}/reviews/${company.key}?embed=1`}>Reviews widget</a>
           </div>
+        </Card>
+        <Card title="Office calendar feed" sub="Every job in Google Calendar, Outlook or Apple Calendar. Subscribe by URL; it updates on its own.">
+          <p className="break-all rounded-lg bg-canvas px-3 py-2 font-mono text-[12.5px]">{calendarLink('company', company.id)}</p>
         </Card>
         <Card title="Embed code" sub="Paste this where the form should appear on your site.">
           <pre className="overflow-x-auto rounded-lg bg-zinc-900 p-4 text-[12.5px] text-zinc-100">{embed}</pre>
-          <p className="text-[13px] text-muted">WordPress: install the CleanBook plugin and use the shortcode [cleanbook company=&quot;{company.key}&quot;]. React/Next.js: &lt;CleanBook company=&quot;{company.key}&quot; /&gt; from @cleanbook/react. Reviews widget: &lt;iframe src=&quot;{appUrl}/reviews/{company.key}?embed=1&quot;&gt;.</p>
+          <p className="text-[13px] text-muted">WordPress: install the CleanBook plugin and use the shortcode [cleanbook company=&quot;{company.key}&quot;]. React/Next.js: &lt;CleanBook company=&quot;{company.key}&quot; /&gt; from @cleanbook/react. Reviews widget: &lt;iframe src=&quot;{appUrl}/reviews/{company.key}?embed=1&quot;&gt;. Contact form widget: &lt;iframe src=&quot;{appUrl}/contact/{company.key}?embed=1&quot;&gt;.</p>
         </Card>
         <Card title="Allowed websites" sub="Only these sites can load your form. Leave empty while you set up.">
           <textarea name="allowedOrigins" rows={3} defaultValue={company.allowedOrigins.join('\n')} placeholder="https://www.yourcleaning.com" className="input font-mono text-[13px]" />

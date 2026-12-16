@@ -15,6 +15,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ key: str
     const growth = {
       waitlist: s.scheduling.waitlist, dailyDiscounts: s.marketing.dailyDiscounts, referralsEnabled: s.marketing.referralsEnabled,
       refereeDiscountCents: Math.round(s.marketing.refereeDiscount * 100), codes: true,
+      portalUrl: `${(process.env.APP_URL || new URL(req.url).origin).replace(/\/$/, '')}/portal/${company.key}`,
     };
     return json({ ...config, growth }, { headers });
   });

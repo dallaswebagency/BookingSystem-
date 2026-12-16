@@ -13,4 +13,5 @@ export const verify = (purpose: string, id: string, sig: string) => {
 const appUrl = () => (process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '');
 export const cardLink = (key: string, ref: string) => `${appUrl()}/card/${key}/${ref}?t=${sign('card', ref)}`;
 export const quoteLink = (key: string, ref: string) => `${appUrl()}/q/${key}/${ref}?t=${sign('quote', ref)}`;
+export const calendarLink = (kind: 'pro' | 'company', id: number) => `${appUrl()}/ics/${kind}/${id}?t=${sign(`ics-${kind}`, String(id))}`;
 export const invoiceLink = (key: string, number: string, token: string) => `${appUrl()}/invoice/${key}/${number}?t=${token}`;

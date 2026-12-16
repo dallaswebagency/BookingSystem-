@@ -24,6 +24,13 @@ export function mount(el: HTMLElement, opts: { company?: string; api?: string; a
   const adapter = opts.adapter ?? (company ? new HttpAdapter(opts.api ?? el.dataset.api ?? scriptOrigin, company) : null);
   if (!adapter) { console.error('[CleanBook] Missing data-company on', el); return; }
   mounted.add(el);
+  if (el.dataset.font === 'inherit') el.style.setProperty('--cb-font', 'inherit');
+  else if (!document.querySelector('link[data-cleanbook-font]')) {
+    // Fonts load per page, not per shadow root, so the font link goes in the host page's head.
+    const l = document.createElement('link');
+    l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Google+Sans:wght@400..700&display=swap'; l.dataset.cleanbookFont = '';
+    document.head.appendChild(l);
+  }
   const w = new BookingWidget({ host: el, adapter });
   w.start();
   return w;

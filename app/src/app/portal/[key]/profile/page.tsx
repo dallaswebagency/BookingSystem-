@@ -8,7 +8,7 @@ import { creditBalance, referralCodeFor } from '@/lib/discounts';
 import { moneyFor } from '@/lib/format';
 import { one, type SP } from '@/lib/params';
 import { portalNav, PortalRight } from '../nav';
-import { profileAction, deactivateRequestAction } from '../actions';
+import { profileAction, deactivateRequestAction, homeNotesAction } from '../actions';
 
 export const metadata = { title: 'Profile' };
 
@@ -37,6 +37,13 @@ export default async function Profile({ params, searchParams }: { params: Promis
           <button className="btn-primary">Save</button>
         </form>
         <div className="space-y-5">
+          <form action={homeNotesAction} className="card space-y-2 p-5">
+            <input type="hidden" name="key" value={key} />
+            <h2 className="font-semibold">Home notes for your cleaner</h2>
+            <p className="text-muted">Door or alarm codes, pets, parking, rooms to skip. Shown on every visit.</p>
+            <textarea name="homeNotes" rows={4} defaultValue={user.profile.homeNotes} className="input" />
+            <button className="btn-ghost btn-sm">Save notes</button>
+          </form>
           <section className="card p-5">
             <h2 className="font-semibold">Your credit: {fmt(credit)}</h2>
             <p className="mt-1 text-muted">Credit comes off your next visit automatically.</p>

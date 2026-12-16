@@ -67,6 +67,7 @@ export async function updatePersonAction(fd: FormData) {
   const profile = { ...u.profile };
   if (u.role === 'customer') {
     profile.privateNote = str(fd, 'privateNote');
+    profile.homeNotes = str(fd, 'homeNotes');
     profile.smsOptIn = !!fd.get('smsOptIn');
     profile.emailOptIn = !!fd.get('emailOptIn');
     profile.tags = str(fd, 'tags').split(',').map((t) => t.trim()).filter(Boolean);

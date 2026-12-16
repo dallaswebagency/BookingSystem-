@@ -5,6 +5,7 @@ import { WEEKDAYS } from '@/lib/format';
 import { one, type SP } from '@/lib/params';
 import { proNav, ProRight } from '../nav';
 import { proHoursAction } from '../actions';
+import { calendarLink } from '@/lib/sign';
 
 export const metadata = { title: 'My hours' };
 
@@ -31,6 +32,12 @@ export default async function ProSchedule({ params, searchParams }: { params: Pr
         </fieldset>
         {canEdit && <button className="btn-primary">Save</button>}
       </form>
+      <section className="card mt-5 p-5">
+        <h2 className="font-semibold">Put your jobs in your phone&apos;s calendar</h2>
+        <p className="mt-1 text-muted">In Google Calendar choose Other calendars, then From URL. On iPhone: Settings, Calendar, Accounts, Add subscribed calendar. Paste this link:</p>
+        <p className="mt-2 break-all rounded-lg bg-canvas px-3 py-2 font-mono text-[12.5px]">{calendarLink('pro', user.id)}</p>
+        <a href={calendarLink('pro', user.id).replace(/^https?:/, 'webcal:')} className="btn-ghost btn-sm mt-3">Add to my calendar</a>
+      </section>
     </PublicShell>
   );
 }

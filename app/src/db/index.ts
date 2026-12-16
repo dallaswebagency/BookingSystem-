@@ -10,14 +10,16 @@ const g = globalThis as unknown as { __cbDb?: Promise<Db> };
 
 async function open(): Promise<Db> {
   const migrationsFolder = path.join(process.cwd(), 'drizzle');
-  if (process.env.DATABASE_URL) {
+  const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+  if (url) {
     const { Pool } = await import('pg');
     const { drizzle } = await import('drizzle-orm/node-postgres');
     const { migrate } = await import('drizzle-orm/node-postgres/migrator');
-    const db = drizzle(new Pool({ connectionString: process.env.DATABASE_URL, max: 10 }), { schema });
+    const db = drizzle(new Pool({ connectionString: url, max: process.env.VERCEL ? 3 : 10 }), { schema });
     await migrate(db, { migrationsFolder });
     return db;
   }
+  if (process.env.VERCEL) throw new Error('Set DATABASE_URL: Vercel has no disk for the built-in database. Add Neon Postgres from Vercel > Storage.');
   const { PGlite } = await import('@electric-sql/pglite');
   const { drizzle } = await import('drizzle-orm/pglite');
   const { migrate } = await import('drizzle-orm/pglite/migrator');

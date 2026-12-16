@@ -332,6 +332,7 @@ export class BookingWidget {
       <p>First visit total <b style="color:var(--ink)">${this.money(r.totalCents ?? q.totalCents)}</b>${q.recurring ? `, then ${this.money(q.recurring.totalCents)} per visit` : ''}.</p>
       <ol><li>You'll get a reminder 2 days before your clean.</li><li>Your cleaner arrives within the window and texts when on the way.</li>
       <li>${esc(c.payment.mode === 'after_job' ? 'Your card is charged after the clean.' : 'Your receipt arrives by email.')}</li></ol>
+      ${this.growth.portalUrl ? `<p style="margin-top:18px"><a class="btn" href="${esc(this.growth.portalUrl)}" target="_top">Manage my booking</a></p><p class="hint">Check your email for a link to set your password. You can reschedule, skip or rate visits there.</p>` : ''}
       ${this.adapter.demo ? '<p style="margin-top:18px"><button class="btn ghost" data-act="restart">Try another booking</button></p>' : ''}</div>`;
   }
 

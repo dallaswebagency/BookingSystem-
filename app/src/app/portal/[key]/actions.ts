@@ -98,3 +98,53 @@ export async function deactivateRequestAction(fd: FormData) {
   await logActivity(company.id, user, 'Asked to deactivate account', 'customer', user.id);
   redirect(`/portal/${key}/profile?msg=${encodeURIComponent('Request sent. The office will close your account and contact you about any upcoming visits.')}`);
 }
+
+/** Skip one recurring visit. No fee: the plan carries on. */
+export async function skipVisitAction(fd: FormData) {
+  const key = str(fd, 'key'), id = Number(fd.get('id'));
+  const { company, user, settings, b } = await own(key, id);
+  if (!b.seriesId || !settings.cancellation.customerCanCancel) back(key, id, 'Please call us to skip this visit.', true);
+  await cancelBooking(company, b.id, user, { reason: 'Skipped by customer', fee: 'none', scope: 'this' });
+  const db = await getDb();
+  await db.update(schema.bookings).set({ flags: { ...b.flags, skipped: true } }).where(eq(schema.bookings.id, b.id));
+  back(key, id, 'Visit skipped. Your plan carries on with the next one.');
+}
+
+/** Pause a recurring plan: cancel this and every later visit, no fee. */
+export async function pausePlanAction(fd: FormData) {
+  const key = str(fd, 'key'), id = Number(fd.get('id'));
+  const { company, user, settings, b } = await own(key, id);
+  if (!b.seriesId || !settings.cancellation.customerCanCancel) back(key, id, 'Please call us to pause your plan.', true);
+  await cancelBooking(company, b.id, user, { reason: 'Plan paused by customer', fee: 'none', scope: 'future' });
+  back(key, id, 'Your plan is paused. Book again any time from your dashboard.');
+}
+
+/** Book the same clean again at a new time, with the same home details, address and card. */
+export async function bookAgainAction(fd: FormData) {
+  const key = str(fd, 'key'), id = Number(fd.get('id'));
+  const { company, user, b } = await own(key, id);
+  const date = str(fd, 'date'), windowId = str(fd, 'windowId');
+  if (!date || !windowId) back(key, id, 'Pick a day and arrival time.', true);
+  const { createBooking } = await import('@/lib/bookings');
+  let newId = 0;
+  try {
+    const { booking } = await createBooking(company, {
+      customer: { id: user.id }, selection: { ...b.selection, frequencyId: str(fd, 'frequencyId') || b.selection.frequencyId }, date, windowId,
+      access: b.access, customerNote: b.customerNote, paymentMethod: b.paymentMethod, source: { channel: 'customer' },
+    }, user);
+    const db = await getDb();
+    await db.update(schema.bookings).set({ address: b.address, stripePaymentMethod: b.stripePaymentMethod }).where(eq(schema.bookings.id, booking.id));
+    newId = booking.id;
+  } catch (e) { back(key, id, e instanceof Error ? e.message : 'That time could not be booked.', true); }
+  revalidatePath(`/portal/${key}`, 'layout');
+  redirect(`/portal/${key}/bookings/${newId}?msg=${encodeURIComponent('Booked! We sent you the details.')}`);
+}
+
+export async function homeNotesAction(fd: FormData) {
+  const key = str(fd, 'key');
+  const { company, user } = await requireCustomer(key);
+  const db = await getDb();
+  await db.update(schema.users).set({ profile: { ...user.profile, homeNotes: str(fd, 'homeNotes').slice(0, 2000) } }).where(eq(schema.users.id, user.id));
+  await logActivity(company.id, user, 'Updated home notes', 'customer', user.id);
+  redirect(`/portal/${key}/profile?msg=${encodeURIComponent('Home notes saved. Your cleaner sees them on every visit.')}`);
+}

@@ -13,6 +13,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   const [admin, pro, portal] = await Promise.all([currentUser('admin'), currentUser('pro'), currentUser('portal')]);
   const ok = (admin && admin.company.id === m.companyId) || (pro && pro.user.id === b?.providerId) || (portal && portal.user.id === b?.customerId);
   if (!ok) return new Response('Not allowed', { status: 403 });
+  if (m.data) return new Response(new Uint8Array(Buffer.from(m.data, 'base64')), { headers: { 'Content-Type': m.mime, 'Cache-Control': 'private, max-age=3600' } });
   const file = path.join(process.cwd(), 'data', 'uploads', m.file);
   if (!file.startsWith(path.join(process.cwd(), 'data', 'uploads'))) return new Response('Bad path', { status: 400 });
   const data = await fs.readFile(file).catch(() => null);

@@ -9,7 +9,8 @@
     "start": "next start -p 3000",
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
-    "seed": "node --experimental-strip-types scripts/seed.ts"
+    "prebuild": "node -e \"require('fs').copyFileSync('../widget/dist/widget.js','public/widget.js')\"",
+    "predev": "node -e \"require('fs').copyFileSync('../widget/dist/widget.js','public/widget.js')\""
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",
@@ -35,5 +36,8 @@
     "postcss": "^8.5.35",
     "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

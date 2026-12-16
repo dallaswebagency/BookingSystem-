@@ -14,7 +14,7 @@ import { cardLink } from '@/lib/sign';
 import { today } from '@/lib/queries';
 import { one, type SP } from '@/lib/params';
 import { portalNav, PortalRight } from '../../nav';
-import { rescheduleAction, cancelAction, rateAction, tipAction } from '../../actions';
+import { rescheduleAction, cancelAction, rateAction, tipAction, skipVisitAction, pausePlanAction, bookAgainAction } from '../../actions';
 
 export const metadata = { title: 'Booking' };
 
@@ -55,6 +55,17 @@ export default async function PortalBooking({ params, searchParams }: { params: 
               {settings.customer.showProviderName && provider && <Row k="Your cleaner" v={provider.firstName} />}
               <Row k="Reference" v={b.reference} />
             </dl>
+            {(open || b.status === 'completed') && !b.flags.waitlist && (() => {
+              const steps = [
+                { label: 'Booked', at: b.createdAt.toISOString(), done: true },
+                { label: provider ? `${provider.firstName} assigned` : 'Finding your cleaner', done: !!provider },
+                { label: b.flags.onTheWayAt ? `On the way${b.flags.etaMinutes ? `, about ${b.flags.etaMinutes} min` : ''}` : 'On the way', done: !!b.flags.onTheWayAt || !!b.startedAt },
+                { label: 'Cleaning', done: !!b.startedAt },
+                { label: 'Done', done: b.status === 'completed' },
+              ];
+              return <ol className="mt-4 grid grid-cols-5 gap-1 text-center text-[12px]">{steps.map((st, i) => (
+                <li key={i}><span className={`mx-auto mb-1 block h-1.5 rounded-full ${st.done ? 'bg-brand-600' : 'bg-line'}`} /><span className={st.done ? 'font-medium' : 'text-muted'}>{st.label}</span></li>))}</ol>;
+            })()}
             {b.flags.waitlist && open && <p className="mt-3 rounded-lg bg-violet-50 px-3 py-2 text-violet-800">You&apos;re on the waiting list for this time. We&apos;ll email you as soon as it&apos;s confirmed.</p>}
           </section>
 
@@ -68,6 +79,19 @@ export default async function PortalBooking({ params, searchParams }: { params: 
                 </div>
                 <textarea name="comment" rows={3} defaultValue={review?.comment} placeholder="Anything we did great, or should do better?" className="input" />
                 <button className="btn-primary">{review ? 'Update rating' : 'Send rating'}</button>
+              </form>
+            </section>
+          )}
+
+          {(b.status === 'completed' || b.status === 'cancelled') && (
+            <section className="card p-5">
+              <h2 className="mb-1 text-[16px] font-semibold">Book this again</h2>
+              <p className="mb-3 text-muted">Same home, extras, address and card. Just pick a time.</p>
+              <form action={bookAgainAction} className="space-y-3">
+                <H k="key" id={key} /><H k="id" id={String(b.id)} />
+                <SlotPicker companyKey={key} initialMonth={today(company).slice(0, 7)} />
+                <select name="frequencyId" defaultValue={b.selection.frequencyId} className="input">{(c.services.find((x) => x.id === b.selection.serviceId)?.frequencies ?? [b.selection.frequencyId]).map((f) => <option key={f} value={f}>{c.frequencies.find((x) => x.id === f)?.label ?? f}</option>)}</select>
+                <button className="btn-primary">Book it</button>
               </form>
             </section>
           )}
@@ -109,6 +133,15 @@ export default async function PortalBooking({ params, searchParams }: { params: 
                 <div className="grid grid-cols-3 gap-2">{[10, 15, 20].map((p) => { const v = Math.round(b.totalCents * p / 100) / 100; return <button key={p} name="tip" value={v} className="rounded-lg border border-line bg-white py-1.5 text-[14px] font-medium hover:bg-canvas">{p}%<span className="block text-[12px] font-normal text-muted">{fmt(Math.round(v * 100))}</span></button>; })}</div>
                 <div className="flex gap-2"><input name="tip" type="number" step="0.01" min="1" placeholder="Other amount" className="input" /><button className="btn-primary">Tip</button></div>
               </form>
+            </section>
+          )}
+
+          {open && b.seriesId && settings.cancellation.customerCanCancel && (
+            <section className="card p-5">
+              <h2 className="mb-2 text-[16px] font-semibold">Your plan</h2>
+              <p className="mb-3 text-muted">Away or don&apos;t need this one? Skip it for free and the plan carries on.</p>
+              <form action={skipVisitAction}><H k="key" id={key} /><H k="id" id={String(b.id)} /><button className="btn-ghost w-full">Skip this visit</button></form>
+              <form action={pausePlanAction} className="mt-2"><H k="key" id={key} /><H k="id" id={String(b.id)} /><button className="btn-ghost w-full">Pause my plan</button></form>
             </section>
           )}
 

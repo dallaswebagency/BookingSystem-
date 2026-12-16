@@ -1,0 +1,1 @@
+ALTER TABLE "job_media" ADD COLUMN "data" text;

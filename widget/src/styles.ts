@@ -1,12 +1,12 @@
 // Lives inside the widget's Shadow DOM, so nothing here can leak into, or be broken by, the host site.
-// The host page's font is inherited on purpose so the form looks native on every client site.
+// Google Sans by default. A site can keep its own font with data-font="inherit" on the form's div.
 export const css = /* css */ `
 :host{all:initial;display:block;font-family:inherit;color-scheme:light}
 /* The host element counts as focused while a field inside is; stop themes drawing an outline around the whole form. */
 :host,:host(:focus),:host(:focus-within){outline:none!important;box-shadow:none!important}
 *{box-sizing:border-box;min-width:0}
 .cb{--brand:#0f766e;--brand-ink:#fff;--ink:#16211f;--muted:#5b6866;--line:#dfe5e3;--soft:#f4f7f6;--bad:#b42318;--good:#067647;--r:14px;
-  container-type:inline-size;font:16px/1.5 var(--cb-font,inherit);color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:18px;overflow:clip;position:relative}
+  container-type:inline-size;font:16px/1.5 var(--cb-font,'Google Sans',ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif);color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:18px;overflow:clip;position:relative}
 .cb *:focus-visible{outline:3px solid color-mix(in srgb,var(--brand) 45%,transparent);outline-offset:2px}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}

@@ -8,7 +8,7 @@ const SECTIONS: [string, string, string][] = [
   ['Industry & form', 'extras', 'Extras & options'], ['Industry & form', 'areas', 'Service areas & tax'], ['Industry & form', 'checklists', 'Checklists'],
   ['Growth', 'marketing', 'Referrals, gift cards, discounts'], ['Growth', 'leads', 'Leads & follow-ups'],
   ['Messages', 'notifications', 'Email & SMS templates'], ['Messages', 'sms', 'SMS (Twilio)'],
-  ['Website', 'form', 'Booking form & embed code'], ['Team', 'staff', 'Staff members'],
+  ['Booking form', 'form', 'Embed code & links'], ['Team', 'staff', 'Staff members'],
 ];
 
 export default function SettingsLayout({ children }: { children: React.ReactNode }) {
