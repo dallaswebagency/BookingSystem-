@@ -71,6 +71,10 @@ export const TEMPLATES: Template[] = [
     body: 'Booking {{booking_ref}} for {{customer_name}} starts soon and has no provider.\n\n{{admin_link}}' },
   { key: 'admin_card_declined', audience: 'admin', name: 'Declined card', subject: 'Card declined: {{booking_ref}}',
     body: 'Charging {{charge_amount}} for {{customer_name}} failed: {{error}}\n\n{{admin_link}}' },
+  { key: 'admin_new_lead', audience: 'admin', name: 'New lead (contact form, quote request, applicant)', subject: 'New {{lead_kind}}: {{lead_name}}',
+    body: '{{lead_name}} ({{lead_email}}, {{lead_phone}}) sent:\n\n{{lead_message}}\n\nOpen: {{lead_link}}' },
+  { key: 'admin_gift_card', audience: 'admin', name: 'Gift card sold', subject: 'Gift card sold: {{gift_amount}}',
+    body: '{{purchaser_name}} bought a {{gift_amount}} gift card for {{recipient_name}}. Code {{gift_code}}.' },
   { key: 'admin_poor_rating', audience: 'admin', name: 'Poor rating (3 stars or lower)', subject: '{{rating}} star rating from {{customer_name}}',
     body: '{{customer_name}} rated booking {{booking_ref}} {{rating}}/5.\n\n"{{review}}"\n\nProvider: {{provider_name}}\n{{admin_link}}' },
 ];

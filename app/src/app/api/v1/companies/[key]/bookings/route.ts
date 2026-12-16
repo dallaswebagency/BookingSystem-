@@ -10,7 +10,7 @@ interface Body {
   selection: Selection; date: string; windowId: string;
   customer: { firstName: string; lastName: string; email: string; phone: string; address: string; unit?: string; city: string; postalCode: string; access: string; notes?: string };
   consent: { terms: boolean; marketing: boolean }; idempotencyKey: string; source?: { url: string; referrer?: string; utm?: Record<string, string> };
-  website?: string; waitlist?: boolean;
+  website?: string; waitlist?: boolean; couponCode?: string; giftCardCode?: string; referralCode?: string; sessionKey?: string;
 }
 
 export async function OPTIONS(req: Request, { params }: { params: Promise<{ key: string }> }) {
@@ -34,6 +34,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ key: st
       customer: { firstName: c.firstName, lastName: c.lastName ?? '', email, phone: c.phone, address: { line1: c.address, unit: c.unit, city: c.city, postalCode: c.postalCode || body.selection.postalCode } },
       selection: body.selection, date: body.date, windowId: body.windowId, access: c.access, customerNote: c.notes ?? '',
       flags: body.waitlist ? { waitlist: true } : {}, idempotencyKey: body.idempotencyKey,
+      couponCode: body.couponCode, giftCardCode: body.giftCardCode, referralCode: body.referralCode, sessionKey: body.sessionKey,
       source: { channel: 'form', url: body.source?.url, referrer: body.source?.referrer, utm: body.source?.utm },
     }, null);
 
@@ -46,6 +47,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ key: st
       await db.update(schema.users).set({ profile: { ...customer.profile, tags: [...(customer.profile.tags ?? []), 'no-marketing'] } }).where(eq(schema.users.id, customer.id));
     }
     const payment = booking.paymentMethod === 'card' && !booking.stripePaymentMethod ? await setupIntentFor(company, customer, booking.reference).catch(() => null) : null;
-    return json({ reference: booking.reference, status: payment ? 'pending_payment' : 'confirmed', quote: booking.quote, ...(payment ? { payment } : {}) }, { headers, status: created ? 201 : 200 });
+    return json({ reference: booking.reference, status: payment ? 'pending_payment' : 'confirmed', quote: booking.quote, totalCents: booking.totalCents, ...(payment ? { payment } : {}) }, { headers, status: created ? 201 : 200 });
   });
 }

@@ -11,9 +11,14 @@ export interface BookingRequest {
   consent: { terms: true; marketing: boolean }; idempotencyKey: string;
   source: { url: string; referrer?: string; utm?: Record<string, string> };
   website?: string; // honeypot, must stay empty
+  couponCode?: string; giftCardCode?: string; referralCode?: string; sessionKey?: string; waitlist?: boolean;
 }
+/** Growth options the server adds to the config (all optional, so older servers still work). */
+export interface Growth { waitlist?: boolean; dailyDiscounts?: Record<string, number>; referralsEnabled?: boolean; refereeDiscountCents?: number; codes?: boolean }
+export interface LeadPing { sessionKey: string; firstName?: string; lastName?: string; email?: string; phone?: string; step?: string; selection?: unknown; quoteCents?: number; date?: string; windowId?: string; url?: string }
+export interface CodeResult { kind: 'coupon' | 'gift' | 'referral'; code: string; label: string; discountCents?: number; type?: 'flat' | 'percent'; amount?: number; balanceCents?: number }
 export interface PaymentStep { provider: 'stripe'; publishableKey: string; clientSecret: string; mode: 'setup' | 'payment'; stripeAccount?: string }
-export interface BookingResult { reference: string; status: 'pending_payment' | 'confirmed'; quote: Quote; payment?: PaymentStep }
+export interface BookingResult { reference: string; status: 'pending_payment' | 'confirmed'; quote: Quote; totalCents?: number; payment?: PaymentStep }
 
 export class ApiError extends Error {
   code: string;
@@ -27,6 +32,8 @@ export interface BookingAdapter {
   availability(month: string): Promise<{ now: LocalNow; days: DaySlots[] }>;
   createBooking(req: BookingRequest): Promise<BookingResult>;
   paymentConfirmed?(reference: string, setupIntentId: string): Promise<BookingResult>;
+  captureLead?(ping: LeadPing): Promise<void>;
+  checkCode?(code: string, ctx: { email?: string; date?: string; totalCents?: number }): Promise<CodeResult>;
   demo?: boolean;
 }
 
@@ -50,6 +57,8 @@ export class HttpAdapter implements BookingAdapter {
   quote(sel: Selection) { return this.call<Quote>('/quote', { method: 'POST', body: JSON.stringify(sel) }); }
   availability(month: string) { return this.call<{ now: LocalNow; days: DaySlots[] }>(`/availability?month=${encodeURIComponent(month)}`); }
   createBooking(req: BookingRequest) { return this.call<BookingResult>('/bookings', { method: 'POST', body: JSON.stringify(req) }); }
+  async captureLead(ping: LeadPing) { try { await this.call('/leads', { method: 'POST', body: JSON.stringify(ping), keepalive: true }); } catch { /* best effort */ } }
+  checkCode(code: string, ctx: { email?: string; date?: string; totalCents?: number }) { return this.call<CodeResult>('/codes', { method: 'POST', body: JSON.stringify({ code, ...ctx }) }); }
   paymentConfirmed(reference: string, setupIntentId: string) {
     return this.call<BookingResult>(`/bookings/${encodeURIComponent(reference)}/payment-confirmed`, { method: 'POST', body: JSON.stringify({ setupIntentId }) });
   }

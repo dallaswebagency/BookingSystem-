@@ -38,6 +38,7 @@ export async function attachSetupIntent(company: Company, booking: Booking, setu
   if (!stripe) return false;
   const si = await stripe.setupIntents.retrieve(setupIntentId);
   if (si.status !== 'succeeded' || !si.payment_method) return false;
+  if (si.metadata?.booking && si.metadata.booking !== booking.reference) return false; // an intent made for another booking
   const pm = typeof si.payment_method === 'string' ? si.payment_method : si.payment_method.id;
   const db = await getDb();
   if (booking.seriesId) await db.update(schema.bookings).set({ stripePaymentMethod: pm }).where(eq(schema.bookings.seriesId, booking.seriesId));

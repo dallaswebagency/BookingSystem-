@@ -1,0 +1,36 @@
+import { requireProvider } from '@/lib/auth';
+import { PublicShell } from '@/components/PublicShell';
+import { Flash } from '@/components/ui';
+import { WEEKDAYS } from '@/lib/format';
+import { one, type SP } from '@/lib/params';
+import { proNav, ProRight } from '../nav';
+import { proHoursAction } from '../actions';
+
+export const metadata = { title: 'My hours' };
+
+export default async function ProSchedule({ params, searchParams }: { params: Promise<{ key: string }>; searchParams: SP }) {
+  const key = (await params).key;
+  const { company, user, settings, impersonatorId } = await requireProvider(key);
+  const sp = await searchParams;
+  const p = user.profile;
+  const canEdit = settings.provider.canEditHours;
+  return (
+    <PublicShell company={company} nav={proNav(key, 'schedule', settings.scheduling.providersSeeUnassigned)} right={<ProRight k={key} name={user.firstName} impersonating={!!impersonatorId} />}>
+      <Flash msg={one(sp.msg) || undefined} error={one(sp.error) || undefined} />
+      <h1 className="mb-1 text-[22px] font-semibold">My hours</h1>
+      <p className="mb-5 text-muted">{canEdit ? 'You only get jobs inside these hours. Jobs already booked stay with you, so tell the office if you need one moved.' : 'Ask the office to change your hours or add a day off.'}</p>
+      <form action={proHoursAction} className="card space-y-4 p-5">
+        <input type="hidden" name="key" value={key} />
+        <fieldset disabled={!canEdit} className="space-y-2">
+          {WEEKDAYS.map((name, d) => { const h = p.hours ? p.hours[String(d)] : { start: '08:00', end: '17:00' }; return (
+            <div key={d} className="flex flex-wrap items-center gap-3">
+              <label className="flex w-32 items-center gap-2"><input type="checkbox" name={`on${d}`} defaultChecked={!!h} /> {name}</label>
+              <input type="time" name={`start${d}`} defaultValue={h?.start ?? '08:00'} className="input w-32" /><span className="text-muted">to</span><input type="time" name={`end${d}`} defaultValue={h?.end ?? '17:00'} className="input w-32" />
+            </div>); })}
+          <label className="block pt-2"><span className="label">Days off (one per line, like 2026-12-24 family day)</span><textarea name="daysOff" rows={4} defaultValue={(p.daysOff ?? []).map((x) => `${x.date}${x.note ? ` ${x.note}` : ''}`).join('\n')} className="input font-mono text-[13px]" /></label>
+        </fieldset>
+        {canEdit && <button className="btn-primary">Save</button>}
+      </form>
+    </PublicShell>
+  );
+}

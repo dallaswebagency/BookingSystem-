@@ -12,7 +12,7 @@ import { one, type SP } from '@/lib/params';
 import { providerColor } from '@/components/Calendar';
 import {
   assignAction, cancelAction, resumeAction, completeAction, startAction, chargeAction, voidAction, setCashAction, notesAction,
-  resendConfirmationAction, impersonateAction, sendCardLinkAction, addToLeadsAction,
+  resendConfirmationAction, impersonateAction, sendCardLinkAction, addToLeadsAction, sendQuoteAction, confirmDraftAction,
 } from '../../actions';
 
 export const metadata = { title: 'Booking' };
@@ -33,12 +33,15 @@ export default async function BookingDetail({ params, searchParams }: { params: 
   const fmt = moneyFor(config);
   const sum = selectionSummary(config, b.selection);
   const db = await getDb();
-  const [logs, msgs, charges, review] = await Promise.all([
+  const [logs, msgs, charges, review, [progress], media] = await Promise.all([
     db.select().from(schema.activityLogs).where(and(eq(schema.activityLogs.companyId, company.id), eq(schema.activityLogs.entity, 'booking'), eq(schema.activityLogs.entityId, b.id))).orderBy(desc(schema.activityLogs.createdAt)).limit(50),
     db.select().from(schema.messages).where(and(eq(schema.messages.companyId, company.id), eq(schema.messages.bookingId, b.id))).orderBy(desc(schema.messages.createdAt)).limit(50),
     db.select().from(schema.charges).where(eq(schema.charges.bookingId, b.id)).orderBy(desc(schema.charges.createdAt)),
     db.select().from(schema.reviews).where(eq(schema.reviews.bookingId, b.id)),
+    db.select().from(schema.jobChecklists).where(eq(schema.jobChecklists.bookingId, b.id)),
+    db.select().from(schema.jobMedia).where(eq(schema.jobMedia.bookingId, b.id)),
   ]);
+  const checklist = settings.checklists.find((x) => x.id === progress?.checklistId);
   const open = b.status === 'scheduled' || b.status === 'pending_payment';
   const options = open ? await providerOptions(company, { date: b.date, windowId: b.windowId, serviceId: b.selection.serviceId, postalCode: b.selection.postalCode, frequencyId: b.selection.frequencyId, excludeBookingId: b.id }) : [];
   const fee = open ? cancellationFee(company, b) : 0;
@@ -56,6 +59,8 @@ export default async function BookingDetail({ params, searchParams }: { params: 
           {(open || b.status === 'draft') && <Link href={`/admin/bookings/${b.id}/edit`} className="btn-ghost">{b.status === 'draft' ? 'Finish draft' : 'Edit'}</Link>}
           {open && !b.startedAt && <form action={startAction}><input type="hidden" name="id" value={b.id} /><button className="btn-ghost">Start job</button></form>}
           {open && <form action={completeAction}><input type="hidden" name="id" value={b.id} /><button className="btn-primary">Mark completed</button></form>}
+          {b.status === 'draft' && <form action={sendQuoteAction}><input type="hidden" name="id" value={b.id} /><button className="btn-ghost">{b.flags.quoteSentAt ? 'Resend quote' : 'Send as quote'}</button></form>}
+          {b.status === 'draft' && <form action={confirmDraftAction}><input type="hidden" name="id" value={b.id} /><button className="btn-primary">Book it now</button></form>}
           {b.status === 'cancelled' && <form action={resumeAction}><input type="hidden" name="id" value={b.id} /><button className="btn-primary">Restore booking</button></form>}
         </>}
       />
@@ -111,6 +116,19 @@ export default async function BookingDetail({ params, searchParams }: { params: 
               <div><button className="btn-ghost" disabled={!open && b.status !== 'draft'}>Save notes</button></div>
             </form>
           </section>
+
+          {(checklist || media.length > 0) && (
+            <section className="card p-5">
+              {checklist && <>
+                <h2 className="mb-2 text-[16px] font-semibold">Checklist: {checklist.name} ({Object.keys(progress!.done).length}/{checklist.items.length})</h2>
+                <ul className="mb-4 space-y-1">{checklist.items.map((it) => <li key={it.id} className={progress!.done[it.id] ? '' : 'text-muted'}>{progress!.done[it.id] ? '✓' : '○'} {it.label}{progress!.done[it.id] && <span className="ml-2 text-[12px] text-muted">{new Date(progress!.done[it.id]).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>}</li>)}</ul>
+              </>}
+              {media.length > 0 && <>
+                <h2 className="mb-2 text-[16px] font-semibold">Job photos</h2>
+                <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">{media.map((m) => <a key={m.id} href={`/media/${m.id}`} target="_blank"><img src={`/media/${m.id}`} alt={m.caption || m.kind} className="aspect-square w-full rounded-lg object-cover" /><span className="text-[12px] capitalize text-muted">{m.kind}</span></a>)}</div>
+              </>}
+            </section>
+          )}
 
           {review[0] && (
             <section className="card p-5">

@@ -81,6 +81,11 @@ textarea.inp{height:auto;min-height:84px;padding:12px 14px;resize:vertical}
 .day:disabled{color:#b4bdbb;font-weight:400;cursor:default}
 .day[aria-pressed=true]{background:var(--brand);color:var(--brand-ink)}
 .day.today{text-decoration:underline;text-underline-offset:4px}
+.day{position:relative}
+.day .off{position:absolute;left:0;right:0;bottom:2px;font-style:normal;font-size:9.5px;font-weight:700;color:#047857;line-height:1}
+.day[aria-pressed=true] .off{color:var(--brand-ink)}
+.day.wl{background:#f5f3ff;color:#6d28d9;font-weight:500}
+.codebox{margin:16px 0 4px;max-width:420px}
 .wins{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
 .win small.last{color:#b54708;font-weight:600}
 .loading{color:var(--muted);font-size:14px;padding:18px 0}

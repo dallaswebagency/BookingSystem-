@@ -1,4 +1,4 @@
-import type { BookingAdapter, BookingResult, Customer, PaymentStep } from './api.ts';
+import type { BookingAdapter, BookingResult, CodeResult, Customer, Growth, PaymentStep } from './api.ts';
 import { ApiError } from './api.ts';
 import type { CompanyConfig, Quote, Selection } from './engine/types.ts';
 import { QuoteError } from './engine/types.ts';
@@ -22,6 +22,7 @@ interface State {
   errors: Record<string, string>; notice?: string;
   submitting: boolean; result?: BookingResult; payment?: PaymentStep; sumOpen: boolean;
   lastRecurringFreq: string;
+  waitlist: boolean; code: string; codeResult?: CodeResult; codeError?: string; codeBusy: boolean; referral?: string;
 }
 
 export interface WidgetOptions { adapter: BookingAdapter; host: HTMLElement }
@@ -35,6 +36,8 @@ export class BookingWidget {
   private stripeEl: any;
   private stripe: any;
   private idemKey = (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`);
+  private growth: Growth = {};
+  private leadTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(opts: WidgetOptions) {
     this.host = opts.host;
@@ -55,6 +58,7 @@ export class BookingWidget {
       return;
     }
     const c = this.config;
+    this.growth = ((c as unknown as { growth?: Growth }).growth) ?? {};
     const popular = c.frequencies.find((f) => f.popular)?.id ?? c.frequencies[0].id;
     const svc = c.services[0];
     const now = new Date();
@@ -69,7 +73,15 @@ export class BookingWidget {
       month: `${now.getFullYear()}-${pad(now.getMonth() + 1)}`, avail: null, availLoading: false,
       customer: { firstName: '', lastName: '', email: '', phone: '', address: '', unit: '', city: '', access: 'home', notes: '' },
       marketing: false, terms: false, website: '', errors: {}, submitting: false, sumOpen: false, lastRecurringFreq: popular,
+      waitlist: false, code: '', codeBusy: false,
     };
+    try {
+      const q = new URLSearchParams(location.search);
+      const ref = q.get('ref') ?? q.get('referral');
+      if (ref && this.growth.referralsEnabled) this.s.referral = ref.trim().toUpperCase();
+      const code = q.get('coupon') ?? q.get('code');
+      if (code) this.s.code = code.trim().toUpperCase();
+    } catch { /* no location */ }
     this.restoreDraft();
     this.render();
     this.emit('view', { company: c.id });
@@ -127,7 +139,7 @@ export class BookingWidget {
       </div>`;
     const bar = `<div class="bar">
         <div class="t" aria-live="polite"><small>${preview ? 'From, before tax' : 'Total'} <button class="link" data-act="toggle-sum">${s.sumOpen ? 'Hide' : 'Details'}</button></small>
-        <strong>${q ? this.money(q.totalCents) : '...'}</strong></div>
+        <strong>${q ? this.money(this.finalTotal(q.totalCents, preview)) : '...'}</strong></div>
         <button class="btn" data-act="${s.step === 4 ? 'book' : 'next'}" ${(s.step === 4 ? this.canBook() : canNext) && !s.submitting ? '' : 'disabled'}>${nextLabel}</button>
       </div>`;
     this.shell(`${demo}${prog}<div class="body"><div class="main">${s.notice ? `<p class="notice">${esc(s.notice)}</p>` : ''}${views[s.step]()}${nav}</div>
@@ -145,13 +157,17 @@ export class BookingWidget {
       s.date && win ? `<div>${icons.clock}${esc(fmtDate(s.date))}, arrive ${esc(fmtRange(win.start, win.end))}</div>` : '',
       q ? `<div>${icons.sparkle.replace('width="28" height="28"', 'width="18" height="18"')}About ${formatMinutes(q.minutes)} of cleaning</div>` : '',
     ].join('');
-    const lines = q ? q.lines.filter((l) => !(preview && l.kind === 'tax'))
-      .map((l) => `<div class="ln ${l.kind === 'discount' ? 'disc' : ''}"><span>${esc(l.label)}</span><span>${this.money(l.cents)}</span></div>`).join('') : '';
+    const extra = q && !preview ? this.extraDiscounts(q.totalCents) : [];
+    const lines = (q ? q.lines.filter((l) => !(preview && l.kind === 'tax'))
+      .map((l) => `<div class="ln ${l.kind === 'discount' ? 'disc' : ''}"><span>${esc(l.label)}</span><span>${this.money(l.cents)}</span></div>`).join('') : '')
+      + extra.map((x) => `<div class="ln disc"><span>${esc(x.label)}</span><span>-${this.money(x.cents)}</span></div>`).join('');
     const rec = q?.recurring ? `<div class="rec">Then <b>${this.money(q.recurring.totalCents)}</b> ${esc(freq.label.toLowerCase())}${preview ? ', before tax' : ''}</div>` : '';
     return `<aside class="sum ${s.sumOpen ? 'open' : ''}" aria-label="Price summary">
       <h4>${esc(svc.name)}${freq.id !== 'once' ? `, ${esc(freq.label.toLowerCase())}` : ''}</h4>
       <div class="meta">${meta}</div>${lines}
-      <div class="tot"><b>${preview ? 'From, before tax' : 'First visit'}</b><strong>${q ? this.money(q.totalCents) : '...'}</strong></div>${rec}
+      <div class="tot"><b>${preview ? 'From, before tax' : 'First visit'}</b><strong>${q ? this.money(this.finalTotal(q.totalCents, preview)) : '...'}</strong></div>${rec}
+      ${s.referral ? `<div class="rec">Friend's referral code ${esc(s.referral)}${this.growth.refereeDiscountCents ? `: ${this.money(this.growth.refereeDiscountCents, true)} off your first clean` : ''}.</div>` : ''}
+      ${s.codeResult?.kind === 'gift' ? `<div class="rec">Gift card ${esc(s.codeResult.code)} (${this.money(s.codeResult.balanceCents ?? 0)}) is used when you're charged.</div>` : ''}
       ${preview ? '<div class="rec">Enter your postal code to see the exact price with tax.</div>' : ''}
     </aside>`;
   }
@@ -232,12 +248,15 @@ export class BookingWidget {
     const maxMonth = addDays(now.date, this.config.schedule.maxDaysAhead).slice(0, 7);
     const cells = Array.from({ length: first }, () => '<span></span>').join('') + days.map((d) => {
       const n = Number(d.date.slice(8));
-      return `<button class="day ${d.available ? 'av' : ''} ${d.date === now.date ? 'today' : ''}" data-act="day" data-id="${d.date}" ${d.available ? '' : 'disabled'} aria-pressed="${s.date === d.date}" aria-label="${esc(fmtDate(d.date))}${d.available ? '' : ', unavailable'}">${n}</button>`;
+      const wl = !d.available && d.reason === 'full' && this.growth.waitlist;
+      const off = this.dailyPct(d.date);
+      return `<button class="day ${d.available ? 'av' : ''} ${wl ? 'wl' : ''} ${d.date === now.date ? 'today' : ''}" data-act="day" data-id="${d.date}" ${d.available || wl ? '' : 'disabled'} aria-pressed="${s.date === d.date}" aria-label="${esc(fmtDate(d.date))}${d.available ? '' : wl ? ', full, waiting list' : ', unavailable'}${off && d.available ? `, ${off}% off` : ''}">${n}${off && d.available ? `<i class="off">-${off}%</i>` : ''}</button>`;
     }).join('');
     const day = days.find((d) => d.date === s.date);
     const wins = day ? `<h3>Arrival time on ${esc(fmtDate(day.date))}</h3><p class="hint">Your cleaner arrives within this window.</p><div class="wins">${day.windows.map((w) => `
-      <button class="card win" data-act="win" data-id="${esc(w.id)}" aria-pressed="${s.windowId === w.id}" ${w.available ? '' : 'disabled'}>
-      <b>${esc(fmtRange(w.start, w.end))}</b><small class="${w.available && w.spotsLeft === 1 ? 'last' : ''}">${w.available ? (w.spotsLeft === 1 ? 'Last spot' : 'Available') : (w.spotsLeft ? 'Too soon to book' : 'Fully booked')}</small></button>`).join('')}</div>`
+      <button class="card win" data-act="win" data-id="${esc(w.id)}" data-wl="${!w.available && !w.spotsLeft && this.growth.waitlist ? 1 : ''}" aria-pressed="${s.windowId === w.id}" ${w.available || (!w.spotsLeft && this.growth.waitlist) ? '' : 'disabled'}>
+      <b>${esc(fmtRange(w.start, w.end))}</b><small class="${w.available && w.spotsLeft === 1 ? 'last' : ''}">${w.available ? (w.spotsLeft === 1 ? 'Last spot' : 'Available') : w.spotsLeft ? 'Too soon to book' : this.growth.waitlist ? 'Full: join waiting list' : 'Fully booked'}</small></button>`).join('')}</div>
+      ${s.waitlist ? '<p class="notice">This time is full. You are joining the waiting list: we confirm as soon as a spot opens, and you are not charged unless we come.</p>' : ''}`
       : '<p class="hint" style="margin-top:14px">Tap a highlighted day to see arrival times.</p>';
     return `<h2>Pick a day and arrival time</h2>
       <div class="cal"><div class="cal-h"><button data-act="month" data-d="-1" aria-label="Previous month" ${s.month <= nowMonth ? 'disabled' : ''}>${icons.chevL}</button>
@@ -289,6 +308,10 @@ export class BookingWidget {
         ${row('Where', `${esc(cu.address)}${cu.unit ? `, ${esc(cu.unit)}` : ''}, ${esc(cu.city)}`, 3)}
         ${row('Contact', `${esc(cu.firstName)} ${esc(cu.lastName)}, ${esc(cu.email)}, ${esc(cu.phone)}`, 3)}
       </dl>
+      ${this.adapter.checkCode && this.growth.codes !== false ? `<div class="codebox"><label class="f" for="cb-code">Promo code or gift card</label>
+        <div class="postal"><input class="inp ${s.codeError ? 'err' : ''}" id="cb-code" data-field="code" value="${esc(s.code)}" placeholder="CODE" autocomplete="off">
+        <button class="btn ghost" data-act="code" ${s.codeBusy ? 'disabled' : ''}>${s.codeResult ? 'Change' : 'Apply'}</button></div>
+        ${s.codeError ? `<p class="err-t">${esc(s.codeError)}</p>` : s.codeResult ? `<p class="ok-t">${icons.check} ${esc(s.codeResult.label)}</p>` : ''}</div>` : ''}
       <div class="pay">${pay}</div>
       <label class="check"><input type="checkbox" data-field="terms" ${s.terms ? 'checked' : ''}>
         <span><b>I agree to the booking terms</b><small>${esc(c.policies?.cancellation ?? '')}</small></span></label>
@@ -300,10 +323,13 @@ export class BookingWidget {
   private vDone() {
     const s = this.s, r = s.result!, q = r.quote, c = this.config;
     const win = c.schedule.windows.find((w) => w.id === s.windowId);
+    if (s.waitlist) return `<div class="done">${icons.done}<h2>You're on the waiting list</h2>
+      <p>${esc(fmtDate(s.date!))}, ${win ? esc(fmtRange(win.start, win.end)) : ''}. We'll confirm by email to ${esc(s.customer.email)} as soon as a spot opens.</p>
+      <div class="refbox">Request ${esc(r.reference)}</div></div>`;
     return `<div class="done">${icons.done}<h2>You're booked</h2>
       <p>${esc(fmtDate(s.date!))}, arriving ${win ? esc(fmtRange(win.start, win.end)) : ''}. We sent the details to ${esc(s.customer.email)}.</p>
       <div class="refbox">Booking ${esc(r.reference)}</div>
-      <p>First visit total <b style="color:var(--ink)">${this.money(q.totalCents)}</b>${q.recurring ? `, then ${this.money(q.recurring.totalCents)} per visit` : ''}.</p>
+      <p>First visit total <b style="color:var(--ink)">${this.money(r.totalCents ?? q.totalCents)}</b>${q.recurring ? `, then ${this.money(q.recurring.totalCents)} per visit` : ''}.</p>
       <ol><li>You'll get a reminder 2 days before your clean.</li><li>Your cleaner arrives within the window and texts when on the way.</li>
       <li>${esc(c.payment.mode === 'after_job' ? 'Your card is charged after the clean.' : 'Your receipt arrives by email.')}</li></ol>
       ${this.adapter.demo ? '<p style="margin-top:18px"><button class="btn ghost" data-act="restart">Try another booking</button></p>' : ''}</div>`;
@@ -372,8 +398,9 @@ export class BookingWidget {
         s.month = `${nd.getUTCFullYear()}-${pad(nd.getUTCMonth() + 1)}`;
         break;
       }
-      case 'day': s.date = id; s.windowId = undefined; break;
-      case 'win': s.windowId = id; break;
+      case 'day': s.date = id; s.windowId = undefined; s.waitlist = false; break;
+      case 'win': s.windowId = id; s.waitlist = t.dataset.wl === '1'; break;
+      case 'code': this.applyCode(); return;
       case 'next': return this.next();
       case 'back': this.go(s.step - 1); return;
       case 'goto': if (Number(id) < s.step) this.go(Number(id)); return;
@@ -399,9 +426,11 @@ export class BookingWidget {
         (s.customer as any)[t.dataset.id!] = t.value;
         if (s.errors[t.dataset.id!] && !this.validateCustomer()[t.dataset.id!]) this.blurValidate(t.dataset.id!, t);
         this.refreshNav();
+        this.pingLead();
         return;
       }
       case 'hp': s.website = t.value; return;
+      case 'code': s.code = t.value.toUpperCase(); if (s.codeResult || s.codeError) { s.codeResult = undefined; s.codeError = undefined; } return;
     }
   }
   private onChange(ev: Event) {
@@ -427,6 +456,7 @@ export class BookingWidget {
   private onKey(ev: KeyboardEvent) {
     const t = ev.target as HTMLElement;
     if (ev.key === 'Enter' && t.dataset.field === 'postal') { ev.preventDefault(); this.checkPostal(); }
+    if (ev.key === 'Enter' && t.dataset.field === 'code') { ev.preventDefault(); this.applyCode(); }
   }
 
   /** Updates only the Continue buttons while typing, so inputs keep focus and the caret never jumps. */
@@ -478,6 +508,54 @@ export class BookingWidget {
     this.render();
     this.host.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
     this.emit('step', { step: this.s.step + 1, name: STEPS[this.s.step] });
+    this.pingLead(0);
+  }
+
+  // ---------- growth: leads, codes, discounts ----------
+  /** Saves the visitor as a lead once they've typed an email or phone, so the office can follow up if they leave. */
+  private pingLead(delay = 1500) {
+    const s = this.s, cu = s.customer;
+    if (!this.adapter.captureLead || s.result) return;
+    if (!EMAIL_RE.test(cu.email.trim()) && cu.phone.replace(/\D/g, '').length < 7) return;
+    clearTimeout(this.leadTimer);
+    this.leadTimer = setTimeout(() => {
+      const { q } = this.currentQuote();
+      this.adapter.captureLead!({ sessionKey: this.idemKey, firstName: cu.firstName, lastName: cu.lastName, email: cu.email.trim(), phone: cu.phone, step: STEPS[s.step],
+        selection: { ...s.sel, postalCode: s.postal.value }, quoteCents: q?.totalCents, date: s.date, windowId: s.windowId, url: location.href });
+    }, delay);
+  }
+  private dailyPct(date: string) {
+    const [y, m, d] = date.split('-').map(Number);
+    return this.growth.dailyDiscounts?.[String(new Date(Date.UTC(y, m - 1, d)).getUTCDay())] ?? 0;
+  }
+  /** Coupon / referral / daily discounts the server will apply, shown so the total the customer sees is the one they pay. */
+  private extraDiscounts(total: number) {
+    const s = this.s, out: { label: string; cents: number }[] = [];
+    let left = total;
+    const cr = s.codeResult;
+    if (cr?.kind === 'coupon' || cr?.kind === 'referral') {
+      const off = Math.min(left, cr.type === 'percent' ? Math.round(left * (cr.amount ?? 0) / 10000) : (cr.discountCents ?? cr.amount ?? 0));
+      if (off > 0) { out.push({ label: `Code ${cr.code}`, cents: off }); left -= off; }
+    } else if (s.referral && this.growth.refereeDiscountCents) {
+      const off = Math.min(left, this.growth.refereeDiscountCents);
+      out.push({ label: 'Friend referral', cents: off }); left -= off;
+    }
+    const pct = s.date ? this.dailyPct(s.date) : 0;
+    if (pct) out.push({ label: `${pct}% off this day`, cents: Math.round(left * pct / 100) });
+    return out;
+  }
+  private finalTotal(total: number, preview: boolean) { return preview ? total : total - this.extraDiscounts(total).reduce((a, x) => a + x.cents, 0); }
+  private async applyCode() {
+    const s = this.s;
+    if (!this.adapter.checkCode) return;
+    if (s.codeResult) { s.codeResult = undefined; s.code = ''; this.render(); return; }
+    if (!s.code.trim()) return;
+    s.codeBusy = true; s.codeError = undefined; this.render();
+    try {
+      const { q } = this.currentQuote();
+      s.codeResult = await this.adapter.checkCode(s.code.trim(), { email: s.customer.email, date: s.date, totalCents: q?.totalCents });
+    } catch (e) { s.codeError = (e as Error).message; }
+    s.codeBusy = false; this.render();
   }
 
   private async loadMonth(month: string) {
@@ -506,6 +584,8 @@ export class BookingWidget {
         selection: { ...s.sel, postalCode: s.postal.value }, date: s.date!, windowId: s.windowId!,
         customer: { ...s.customer, postalCode: s.postal.value }, consent: { terms: true, marketing: s.marketing },
         idempotencyKey: this.idemKey, source: { url: location.href, referrer: document.referrer || undefined, utm }, website: s.website,
+        sessionKey: this.idemKey, waitlist: s.waitlist || undefined, referralCode: s.referral,
+        couponCode: s.codeResult && s.codeResult.kind !== 'gift' ? s.codeResult.code : undefined, giftCardCode: s.codeResult?.kind === 'gift' ? s.codeResult.code : undefined,
       });
       s.result = res;
       if (res.status === 'pending_payment' && res.payment) { s.payment = res.payment; s.submitting = false; this.render(); return; }

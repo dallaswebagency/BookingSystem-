@@ -12,6 +12,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ key: str
     const config = structuredClone(company.config);
     // Tell the form how payment works for this company without exposing any secret.
     if (!s.payment.stripeSecretKey) config.payment = { ...config.payment, mode: s.general.acceptCash ? 'none' : config.payment.mode, note: config.payment.note ?? `Pay by ${s.general.cashLabel.toLowerCase()} after your clean.` };
-    return json(config, { headers });
+    const growth = {
+      waitlist: s.scheduling.waitlist, dailyDiscounts: s.marketing.dailyDiscounts, referralsEnabled: s.marketing.referralsEnabled,
+      refereeDiscountCents: Math.round(s.marketing.refereeDiscount * 100), codes: true,
+    };
+    return json({ ...config, growth }, { headers });
   });
 }

@@ -214,6 +214,45 @@ export async function afterCreateNotifications(company: Company, b: Booking, cus
   if (!b.providerId) await announceUnassigned(company, b);
 }
 
+/** Turn a draft or accepted quote into a real booking, creating the recurring series when the frequency repeats. */
+export async function promoteDraft(company: Company, id: number, actor: User | null) {
+  const db = await getDb();
+  const b = await getBooking(company.id, id);
+  if (b.status !== 'draft') return b;
+  const settings = withDefaults(company.settings);
+  const freq = company.config.frequencies.find((f) => f.id === b.selection.frequencyId);
+  const weeks = intervalWeeks(b.selection.frequencyId, freq?.label);
+  await db.transaction(async (tx) => {
+    let seriesId: number | null = null;
+    if (weeks > 0) {
+      const [sr] = await tx.insert(schema.recurringSeries).values({ companyId: company.id, customerId: b.customerId, providerId: b.providerId, frequencyId: b.selection.frequencyId, intervalWeeks: weeks, windowId: b.windowId }).returning();
+      seriesId = sr.id;
+    }
+    await tx.update(schema.bookings).set({ status: 'scheduled', seriesId, updatedAt: new Date() }).where(eq(schema.bookings.id, b.id));
+    const q = b.quote;
+    if (seriesId && q.recurring) {
+      const providers = b.providerId ? await providersOf(company.id) : [];
+      const provider = providers.find((p) => p.id === b.providerId) ?? null;
+      for (let i = 1; i <= Math.floor(settings.scheduling.recurringWeeksAhead / weeks); i++) {
+        const date = addDays(b.date, i * 7 * weeks);
+        const daily = dailyOff(company, date, q.recurring.totalCents);
+        const t = Math.max(0, q.recurring.totalCents + b.priceAdjustCents - daily);
+        await tx.insert(schema.bookings).values({
+          companyId: company.id, reference: makeReference(company), customerId: b.customerId, providerId: b.providerId, seriesId, status: 'scheduled', date, windowId: b.windowId,
+          durationMin: b.durationMin, selection: b.selection, quote: q, priceAdjustCents: b.priceAdjustCents, timeAdjustMin: b.timeAdjustMin, adjustNote: b.adjustNote, totalCents: t,
+          providerPayCents: providerPay(company, provider, t, q.recurring.totalCents, b.durationMin + b.timeAdjustMin), address: b.address, access: b.access, customerNote: b.customerNote,
+          privateNote: b.privateNote, providerNote: b.providerNote, paymentMethod: b.paymentMethod, stripePaymentMethod: b.stripePaymentMethod, flags: daily ? { dailyDiscountCents: daily } : {}, source: { ...b.source, channel: 'recurring' },
+        });
+      }
+    }
+  });
+  const after = await getBooking(company.id, id);
+  await logActivity(company.id, actor, 'Confirmed draft', 'booking', id, { reference: b.reference, recurring: weeks > 0 });
+  const [customer] = await db.select().from(schema.users).where(eq(schema.users.id, b.customerId));
+  await afterCreateNotifications(company, after, customer, !customer.passwordHash);
+  return after;
+}
+
 /** Tell admins, and every provider who could take it, that a job is waiting in Unassigned. */
 export async function announceUnassigned(company: Company, b: Booking) {
   const settings = withDefaults(company.settings);

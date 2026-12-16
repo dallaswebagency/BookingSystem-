@@ -360,7 +360,7 @@ export default async function SettingsSection({ params, searchParams }: { params
 
     case 'form': {
       title = 'Booking form & embed code'; sub = 'Put your booking form on any website: WordPress, Wix, Squarespace, Webflow, Shopify, or plain HTML.';
-      const embed = `<div id="cleanbook"></div>\n<script src="${appUrl}/widget.js" data-company="${company.key}" data-api="${appUrl}/api/v1" defer></script>`;
+      const embed = `<div id="cleanbook" data-company="${company.key}" data-api="${appUrl}"></div>\n<script src="${appUrl}/widget.js" async></script>`;
       body = <>
         <Card title="Your booking page" sub="A hosted page you can link to from anywhere, no website needed.">
           <a href={`${appUrl}/book/${company.key}`} target="_blank" className="font-medium text-brand-700 underline">{appUrl}/book/{company.key}</a>

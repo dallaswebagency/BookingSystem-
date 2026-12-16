@@ -5,7 +5,7 @@ import { and, eq } from 'drizzle-orm';
 import { getDb, schema } from '@/db';
 import { requireAdmin, startSession, hashPassword } from '@/lib/auth';
 import {
-  createBooking, updateBooking, cancelBooking, completeBooking, startJob, resumeBooking, inviteLink, afterCreateNotifications,
+  createBooking, updateBooking, cancelBooking, completeBooking, startJob, resumeBooking, inviteLink, promoteDraft,
   BookingError, type BookingChanges, type NewBooking,
 } from '@/lib/bookings';
 import { chargeBooking, voidBooking } from '@/lib/payments';
@@ -81,9 +81,9 @@ export async function saveBookingAction(p: BookingPayload): Promise<Result> {
       const [old] = await db.select().from(schema.bookings).where(and(eq(schema.bookings.id, p.id), eq(schema.bookings.companyId, company.id)));
       if (old?.status === 'draft' && p.saveAs === 'booking') {
         await db.update(schema.bookings).set({ status: 'scheduled' }).where(eq(schema.bookings.id, p.id));
-        const after = await updateBooking(company, p.id, changes, user, { adminOverride: true, quiet: true });
-        const [customer] = await db.select().from(schema.users).where(eq(schema.users.id, after.customerId));
-        await afterCreateNotifications(company, after, customer, !customer.passwordHash);
+        await updateBooking(company, p.id, changes, user, { adminOverride: true, quiet: true });
+        await db.update(schema.bookings).set({ status: 'draft' }).where(eq(schema.bookings.id, p.id));
+        await promoteDraft(company, p.id, user);
       } else await updateBooking(company, p.id, changes, user, { scope: p.scope, adminOverride: true });
       revalidatePath('/admin', 'layout');
       return { ok: true, id: p.id };
@@ -278,4 +278,24 @@ export async function bulkChargeAction(fd: FormData) {
   }
   revalidatePath('/admin', 'layout');
   redirect(`${to}&${failed ? 'error' : 'msg'}=${encodeURIComponent(ids.length ? `${ok} charged${failed ? `, ${failed} failed (see Declined)` : ''}.` : 'Tick at least one booking.')}`);
+}
+
+export async function sendQuoteAction(fd: FormData) {
+  const { company, user } = await requireAdmin();
+  const id = Number(fd.get('id'));
+  const b = await loadBooking(company.id, id);
+  if (b.status !== 'draft') back(id, 'Only drafts can be sent as a quote.', true);
+  const db = await getDb();
+  const [customer] = await db.select().from(schema.users).where(eq(schema.users.id, b.customerId));
+  await notify(company, 'customer_quote', { email: customer.email, phone: customer.phone }, bookingVars(company, b, customer, null), b.id);
+  await db.update(schema.bookings).set({ flags: { ...b.flags, quoteSentAt: new Date().toISOString() } }).where(eq(schema.bookings.id, id));
+  await logActivity(company.id, user, 'Sent quote', 'booking', id);
+  back(id, `Quote sent to ${customer.email}. They can book it with one click.`);
+}
+
+export async function confirmDraftAction(fd: FormData) {
+  const { company, user } = await requireAdmin();
+  const id = Number(fd.get('id'));
+  try { await promoteDraft(company, id, user); } catch (e) { back(id, (e as Error).message, true); }
+  back(id, 'Booked.');
 }
