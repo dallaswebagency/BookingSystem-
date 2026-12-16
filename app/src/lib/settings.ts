@@ -85,6 +85,12 @@ export interface CompanySettings {
     plans: { id: string; name: string; monthly: number; discountPct: number; perks: string }[];
   };
   photoQuotes: { enabled: boolean; useAi: boolean; maxPhotos: number };
+  /** How emails look: designed HTML emails in your own colours, logo and footer. */
+  emailBrand: {
+    html: boolean; fromName: string; logoUrl: string; logoWidth: number; header: 'logo' | 'band' | 'centered';
+    brandColor: string; buttonColor: string; buttonShape: 'rounded' | 'pill' | 'square'; background: string; font: 'system' | 'arial' | 'georgia' | 'verdana' | 'trebuchet';
+    signature: string; footerText: string; address: string; website: string; facebook: string; instagram: string; google: string; showPoweredBy: boolean;
+  };
   checklists: { id: string; name: string; serviceIds: string[]; items: { id: string; label: string }[] }[];
   notifications: Record<string, { email: boolean; sms: boolean; subject?: string; body?: string }>;
 }
@@ -140,6 +146,10 @@ export const DEFAULT_SETTINGS: CompanySettings = {
     ],
   },
   photoQuotes: { enabled: true, useAi: true, maxPhotos: 6 },
+  emailBrand: {
+    html: true, fromName: '', logoUrl: '', logoWidth: 160, header: 'logo', brandColor: '', buttonColor: '', buttonShape: 'rounded', background: '#f4f7f6', font: 'system',
+    signature: 'The {{company_name}} team', footerText: '', address: '', website: '', facebook: '', instagram: '', google: '', showPoweredBy: true,
+  },
   checklists: [
     { id: 'standard', name: 'Standard clean', serviceIds: [], items: [
       { id: 'k1', label: 'Kitchen: counters, sink, appliance fronts' }, { id: 'k2', label: 'Kitchen: stovetop and microwave inside' },

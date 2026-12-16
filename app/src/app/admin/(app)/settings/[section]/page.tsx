@@ -5,7 +5,8 @@ import { getDb, schema } from '@/db';
 import { PageHeader, Flash } from '@/components/ui';
 import { ListEditor } from '@/components/ListEditor';
 import { PersonFields } from '@/components/PersonForm';
-import { TEMPLATES, SHORT_CODES } from '@/lib/notify';
+import { TEMPLATES, SHORT_CODES, sampleEmails } from '@/lib/notify';
+import { EmailDesigner } from '@/components/EmailDesigner';
 import { LEAD_KINDS } from '@/lib/leads';
 import { WEEKDAYS } from '@/lib/format';
 import { one, type SP } from '@/lib/params';
@@ -458,6 +459,13 @@ export default async function SettingsSection({ params, searchParams }: { params
         <Save />
       </>;
       break;
+
+    case 'emails': {
+      title = 'Email design'; sub = 'Make every email look like it came from your business: your logo, colours, buttons and footer. Changes apply to all emails to customers, providers and your team.';
+      const co = c.company;
+      body = <EmailDesigner initial={s.emailBrand} company={{ name: co.name, logo: co.logo, brandColor: co.brandColor, phone: co.phone, email: co.email }} samples={sampleEmails(company)} userEmail={user.email} />;
+      break;
+    }
 
     case 'photos':
       title = 'Photo quotes'; sub = 'Customers who aren\'t sure of their home size can snap a few rooms on the booking form.';

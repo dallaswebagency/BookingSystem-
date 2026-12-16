@@ -8,7 +8,7 @@ const SECTIONS: [string, string, string][] = [
   ['Industry & form', 'extras', 'Extras & options'], ['Industry & form', 'areas', 'Service areas & tax'], ['Industry & form', 'checklists', 'Checklists'],
   ['Growth', 'marketing', 'Referrals, gift cards, discounts'], ['Growth', 'leads', 'Leads & follow-ups'], ['Growth', 'winback', 'Win-back'],
   ['Growth', 'memberships', 'Memberships'], ['Growth', 'photos', 'Photo quotes'], ['Growth', 'customers', 'Reviews & ratings'],
-  ['Messages', 'notifications', 'Email & SMS templates'], ['Messages', 'sms', 'SMS (Twilio)'],
+  ['Messages', 'emails', 'Email design'], ['Messages', 'notifications', 'Email & SMS templates'], ['Messages', 'sms', 'SMS (Twilio)'],
   ['Booking form', 'form', 'Embed code & links'], ['Team', 'staff', 'Staff members'], ['Team', 'calendar', 'Google Calendar'],
 ];
 

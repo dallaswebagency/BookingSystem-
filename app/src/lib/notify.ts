@@ -6,6 +6,7 @@ import { withDefaults } from './settings';
 import { duration, longDate, moneyFor, selectionSummary, windowLabel } from './format';
 import { fullName } from './auth';
 import { cardLink, quoteLink, rateLink } from './sign';
+import { renderEmailHtml } from './email-html';
 
 // Email and SMS templates with short codes like {{customer_first_name}}.
 // Each template can be switched off or rewritten per company (Settings > Notifications).
@@ -142,14 +143,34 @@ export const SHORT_CODES = [
   'portal_link', 'pro_link', 'admin_link', 'rate_link', 'rate_stars', 'location_name', 'card_link', 'quote_link', 'invoice_link', 'invoice_number', 'invoice_total', 'book_link', 'gift_code', 'credit_amount', 'set_password_link', 'cancel_reason', 'cancel_fee_line', 'charge_amount', 'rating', 'review',
 ];
 
-async function sendEmail(to: string, subject: string, body: string, replyTo?: string): Promise<{ status: 'sent' | 'logged' | 'failed'; error?: string }> {
+/** The address emails come from. EMAIL_FROM can be "bookings@x.com" or "Name <bookings@x.com>"; the company's own name is shown. */
+function fromHeader(name: string) {
+  const raw = process.env.EMAIL_FROM || 'no-reply@example.com';
+  const addr = raw.match(/<([^>]+)>/)?.[1] ?? raw.trim();
+  return name ? `"${name.replace(/["\\]/g, '')}" <${addr}>` : raw;
+}
+
+async function sendEmail(to: string, subject: string, body: string, opts: { replyTo?: string; html?: string; fromName?: string } = {}): Promise<{ status: 'sent' | 'logged' | 'failed'; error?: string }> {
   if (!process.env.SMTP_URL) return { status: 'logged' };
   try {
     const nodemailer = await import('nodemailer');
     const t = nodemailer.createTransport(process.env.SMTP_URL);
-    await t.sendMail({ from: process.env.EMAIL_FROM || 'no-reply@example.com', to, subject, text: body, replyTo });
+    await t.sendMail({ from: fromHeader(opts.fromName ?? ''), to, subject, text: body, html: opts.html, replyTo: opts.replyTo });
     return { status: 'sent' };
   } catch (e) { return { status: 'failed', error: (e as Error).message }; }
+}
+
+/** The designed HTML version of an email, in the company's logo, colours and footer (Settings > Email design). */
+export function brandedHtml(company: Company, subject: string, body: string) {
+  const settings = withDefaults(company.settings);
+  const c = company.config.company;
+  return renderEmailHtml({ brand: settings.emailBrand, company: { name: c.name, logo: c.logo, brandColor: c.brandColor, phone: c.phone, email: c.email }, subject, body });
+}
+
+/** Send any one-off email (test emails, invoices) in the company's design. */
+export async function sendBrandedEmail(company: Company, to: string, subject: string, body: string) {
+  const brand = withDefaults(company.settings).emailBrand;
+  return sendEmail(to, subject, body, { replyTo: company.config.company.email, html: brand.html ? brandedHtml(company, subject, body) : undefined, fromName: brand.fromName || company.config.company.name });
 }
 
 export const phoneKey = (p: string) => p.replace(/\D/g, '').slice(-10);
@@ -175,7 +196,8 @@ export async function notify(company: Company, key: string, to: { email?: string
   const db = await getDb();
   if (cfg.email && to.email) {
     const subject = fill(cfg.subject || t.subject, vars), body = fill(cfg.body || t.body, vars);
-    const r = await sendEmail(to.email, subject, body, company.config.company.email);
+    const brand = settings.emailBrand;
+    const r = await sendEmail(to.email, subject, body, { replyTo: company.config.company.email, html: brand.html ? brandedHtml(company, subject, body) : undefined, fromName: brand.fromName || company.config.company.name });
     await db.insert(schema.messages).values({ companyId: company.id, channel: 'email', template: key, to: to.email, subject, body, status: r.status, error: r.error ?? null, bookingId: bookingId ?? null });
   }
   if (cfg.sms && t.sms && to.phone && to.smsOptIn !== false) {
@@ -215,4 +237,25 @@ export async function notifyBooking(company: Company, b: Booking, events: { cust
   if (events.provider && provider && !b.flags.noProviderEmails)
     await notify(company, events.provider, { email: provider.email, phone: provider.phone, userId: provider.id }, vars, b.id);
   if (events.admin) await notifyAdmins(company, events.admin, vars, b.id);
+}
+
+/** A few filled-in examples for the email design preview. */
+export function sampleEmails(company: Company): { key: string; name: string; subject: string; body: string }[] {
+  const settings = withDefaults(company.settings);
+  const base = appUrl();
+  const vars: Record<string, string> = {
+    company_name: company.config.company.name, company_phone: company.config.company.phone ?? '', company_email: company.config.company.email ?? '',
+    booking_ref: 'SPA-7Q2KX', booking_date: 'Friday, March 6, 2027', booking_time: '9:00 AM to 11:00 AM', booking_city: 'Calgary', booking_total: '$189.00',
+    booking_details: ['Reference: SPA-7Q2KX', 'Date: Friday, March 6, 2027', 'Arrival: 9:00 AM to 11:00 AM', 'Service: Standard clean, every 2 weeks', 'Home: 3 bed, 2 bath', 'Extras: Inside fridge', 'Length: about 3 hr', 'Address: 100 Maple St, Calgary T2A 1B1', 'Total: $189.00'].join('\n'),
+    customer_first_name: 'Olivia', customer_name: 'Olivia Brown', customer_email: 'olivia@example.com', customer_phone: '(403) 555-0210', provider_first_name: 'Maria', provider_name: 'Maria Lopez',
+    portal_link: `${base}/portal/${company.key}`, admin_link: `${base}/admin/bookings/1`, pro_link: `${base}/pro/${company.key}`, quote_link: `${base}/q/${company.key}/SPA-7Q2KX`, card_link: `${base}/card/${company.key}/SPA-7Q2KX`,
+    book_link: `${base}/book/${company.key}`, rate_link: `${base}/r/${company.key}/SPA-7Q2KX`,
+    rate_stars: [5, 4, 3, 2, 1].map((n) => `${'★'.repeat(n)}${'☆'.repeat(5 - n)}  ${['', 'Poor', 'Not great', 'Okay', 'Good', 'Loved it'][n]}: ${base}/r/${company.key}/SPA-7Q2KX?s=${n}`).join('\n'),
+    set_password_link: `${base}/portal/${company.key}/set-password?t=sample`, charge_amount: '$189.00', error: 'Your card was declined.', cancel_reason: 'Schedule change', cancel_fee_line: '',
+  };
+  return ['customer_booking_confirmed', 'customer_reminder', 'customer_rate_us', 'customer_quote', 'customer_welcome', 'admin_new_booking'].map((key) => {
+    const t = templateByKey(key);
+    const cur = settings.notifications[key] ?? {};
+    return { key, name: t.name, subject: fill(cur.subject || t.subject, vars), body: fill(cur.body || t.body, vars) };
+  });
 }

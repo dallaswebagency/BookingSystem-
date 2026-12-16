@@ -6,7 +6,7 @@ import { getDb, schema } from '@/db';
 import { requireAdmin } from '@/lib/auth';
 import { logActivity } from '@/lib/log';
 import { DEFAULT_SETTINGS, withDefaults, type CompanySettings } from '@/lib/settings';
-import { TEMPLATES } from '@/lib/notify';
+import { TEMPLATES, sampleEmails, sendBrandedEmail } from '@/lib/notify';
 import type { CompanyConfig, Extra, Frequency, Modifier, Option, Service, ServiceArea, Window } from '@engine/types.ts';
 import { normalizeCode } from '@/lib/discounts';
 
@@ -137,6 +137,32 @@ export async function saveSettingsAction(fd: FormData) {
     }
     case 'providers': settings.provider = readFlat(fd, 'provider', settings.provider); break;
     case 'winback': settings.winback = readFlat(fd, 'winback', settings.winback); settings.winback.coupon = normalizeCode(settings.winback.coupon); break;
+    case 'emails': {
+      const before = settings.emailBrand;
+      settings.emailBrand = readFlat(fd, 'emailBrand', settings.emailBrand);
+      const e = settings.emailBrand;
+      e.logoWidth = Math.min(320, Math.max(60, e.logoWidth || 160));
+      if (!['logo', 'band', 'centered'].includes(e.header)) e.header = before.header;
+      if (!['rounded', 'pill', 'square'].includes(e.buttonShape)) e.buttonShape = before.buttonShape;
+      if (!['system', 'arial', 'georgia', 'verdana', 'trebuchet'].includes(e.font)) e.font = before.font;
+      for (const k of ['brandColor', 'buttonColor', 'background'] as const) if (e[k] && !/^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(e[k])) e[k] = before[k];
+      for (const k of ['website', 'facebook', 'instagram', 'google'] as const) if (e[k] && !/^https?:\/\//.test(e[k])) e[k] = `https://${e[k]}`;
+      // A new logo comes in as a small PNG made in the browser; it's stored here and served from /brand/<key>/logo.
+      const logoData = String(fd.get('logoData') ?? '');
+      const db0 = await getDb();
+      if (fd.get('logoRemove') === '1') {
+        await db0.delete(schema.appKeys).where(eq(schema.appKeys.key, `email-logo:${company.key}`));
+        e.logoUrl = '';
+      } else if (logoData.startsWith('data:image/')) {
+        const m = logoData.match(/^data:(image\/(?:png|jpeg|webp|gif));base64,(.+)$/);
+        if (!m || m[2].length > 700_000) { error = 'That logo is too big. Use an image under 500 KB.'; break; }
+        const value = { mime: m[1], data: m[2] };
+        await db0.insert(schema.appKeys).values({ key: `email-logo:${company.key}`, value }).onConflictDoUpdate({ target: schema.appKeys.key, set: { value } });
+        const base = (process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '');
+        e.logoUrl = `${base}/brand/${company.key}/logo?v=${Date.now().toString(36)}`;
+      } else e.logoUrl = before.logoUrl;
+      break;
+    }
     case 'photos': settings.photoQuotes = readFlat(fd, 'photoQuotes', settings.photoQuotes); settings.photoQuotes.maxPhotos = Math.min(10, Math.max(1, settings.photoQuotes.maxPhotos)); break;
     case 'memberships': {
       settings.memberships.enabled = fd.get('memberships.enabled') === 'on';
@@ -214,5 +240,16 @@ export async function saveSettingsAction(fd: FormData) {
   await db.update(schema.companies).set({ settings, config, allowedOrigins, name: config.company.name }).where(eq(schema.companies.id, company.id));
   await logActivity(company.id, user, 'Changed settings', 'settings', company.id, { section });
   revalidatePath('/admin', 'layout');
+  // Email design: "Save and send me a test" mails one example to the person editing.
+  const testKey = String(fd.get('sendTest') ?? '');
+  if (section === 'emails' && testKey) {
+    const fresh = { ...company, settings, config };
+    const sample = sampleEmails(fresh).find((x) => x.key === testKey) ?? sampleEmails(fresh)[0];
+    const subject = `[Test] ${sample.subject}`;
+    const r = await sendBrandedEmail(fresh, user.email, subject, sample.body);
+    await db.insert(schema.messages).values({ companyId: company.id, channel: 'email', template: sample.key, to: user.email, subject, body: sample.body, status: r.status, error: r.error ?? null });
+    const msg = r.status === 'sent' ? `Saved. Test email sent to ${user.email}.` : r.status === 'failed' ? `Saved, but the test email failed: ${r.error}` : `Saved. Email isn't connected yet, so the test was only written to Logs.`;
+    redirect(`${back}?${r.status === 'failed' ? 'error' : 'msg'}=${encodeURIComponent(msg)}`);
+  }
   redirect(`${back}?msg=Saved.`);
 }

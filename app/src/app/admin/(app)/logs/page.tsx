@@ -23,7 +23,7 @@ export default async function Logs({ searchParams }: { searchParams: SP }) {
     body = rows.length === 0 ? <Empty>No messages yet.</Empty> : (
       <table className="table min-w-[800px]"><thead><tr><th>When</th><th>Type</th><th>To</th><th>Message</th><th>Status</th></tr></thead>
         <tbody>{rows.map((x) => <tr key={x.id}><td className="whitespace-nowrap">{x.createdAt.toLocaleString()}</td><td className="uppercase">{x.channel}</td><td>{x.to}</td>
-          <td><details><summary className="cursor-pointer">{x.subject || x.body.slice(0, 70)}</summary><pre className="mt-2 whitespace-pre-wrap font-sans text-[13px] text-muted">{x.body}</pre></details>{x.bookingId && <Link href={`/admin/bookings/${x.bookingId}`} className="text-[12px] text-brand-700 hover:underline">booking</Link>}</td>
+          <td><details><summary className="cursor-pointer">{x.subject || x.body.slice(0, 70)}</summary><pre className="mt-2 whitespace-pre-wrap font-sans text-[13px] text-muted">{x.body}</pre></details><span className="flex gap-3">{x.channel === 'email' && <a href={`/admin/logs-email/${x.id}`} target="_blank" className="text-[12px] text-brand-700 hover:underline">See design</a>}{x.bookingId && <Link href={`/admin/bookings/${x.bookingId}`} className="text-[12px] text-brand-700 hover:underline">booking</Link>}</span></td>
           <td className={x.status === 'failed' ? 'text-red-700' : x.status === 'logged' ? 'text-amber-700' : 'text-emerald-700'}>{x.status === 'logged' ? 'Logged only' : x.status}{x.error && <div className="text-[12px]">{x.error}</div>}</td></tr>)}</tbody></table>
     );
   } else {
