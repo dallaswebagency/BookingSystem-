@@ -1,0 +1,188 @@
+'use server';
+import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+import { eq } from 'drizzle-orm';
+import { getDb, schema } from '@/db';
+import { requireAdmin } from '@/lib/auth';
+import { logActivity } from '@/lib/log';
+import { DEFAULT_SETTINGS, withDefaults, type CompanySettings } from '@/lib/settings';
+import { TEMPLATES } from '@/lib/notify';
+import type { CompanyConfig, Extra, Frequency, Modifier, Option, Service, ServiceArea, Window } from '@engine/types.ts';
+import { normalizeCode } from '@/lib/discounts';
+
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30);
+const num = (v: unknown, d = 0) => (v === '' || v === null || v === undefined || Number.isNaN(Number(v)) ? d : Number(v));
+const parse = <T,>(fd: FormData, k: string): T[] => { try { return JSON.parse(String(fd.get(k) ?? '[]')); } catch { return []; } };
+const ids = <T extends { id?: string }>(rows: T[], label: (r: T) => string) => {
+  const seen = new Set<string>();
+  return rows.map((r) => {
+    let id = r.id && String(r.id).trim() ? slug(String(r.id)) : slug(label(r)) || 'item';
+    while (seen.has(id)) id += '-2';
+    seen.add(id);
+    return { ...r, id };
+  });
+};
+
+/**
+ * Flat settings: every key of a section that the form sent. Checkboxes send a hidden "_b" marker so an unticked box
+ * still counts; lists of words come in as one per line.
+ */
+function readFlat<S extends keyof CompanySettings>(fd: FormData, section: S, current: CompanySettings[S]) {
+  const out = { ...(current as Record<string, unknown>) };
+  const defaults = DEFAULT_SETTINGS[section] as Record<string, unknown>;
+  for (const [k, def] of Object.entries(defaults)) {
+    const field = `${section}.${k}`;
+    if (typeof def === 'boolean') { if (fd.has(`_b.${field}`)) out[k] = fd.get(field) === 'on'; continue; }
+    if (!fd.has(field)) continue;
+    const v = String(fd.get(field));
+    if (typeof def === 'number') out[k] = num(v, def);
+    else if (Array.isArray(def)) out[k] = v.split('\n').map((x) => x.trim()).filter(Boolean);
+    else out[k] = v.trim();
+  }
+  return out as CompanySettings[S];
+}
+
+export async function saveSettingsAction(fd: FormData) {
+  const { company, user } = await requireAdmin();
+  const section = String(fd.get('section'));
+  const back = `/admin/settings/${section}`;
+  const settings = withDefaults(company.settings);
+  const config: CompanyConfig = structuredClone(company.config);
+  let allowedOrigins = company.allowedOrigins;
+  let error = '';
+
+  switch (section) {
+    case 'general': {
+      settings.general = readFlat(fd, 'general', settings.general);
+      const g = (k: string) => String(fd.get(k) ?? '').trim();
+      config.company = { ...config.company, name: g('name') || config.company.name, phone: g('phone'), email: g('email'), timezone: g('timezone') || config.company.timezone,
+        currency: (g('currency') || config.company.currency).toUpperCase(), locale: g('locale') || config.company.locale, brandColor: g('brandColor') || undefined, logo: g('logo') || undefined };
+      try { new Intl.NumberFormat(config.company.locale, { style: 'currency', currency: config.company.currency }); Intl.DateTimeFormat('en', { timeZone: config.company.timezone }); }
+      catch { error = 'Check the currency code, language and time zone.'; }
+      break;
+    }
+    case 'scheduling': {
+      settings.scheduling = readFlat(fd, 'scheduling', settings.scheduling);
+      const windows = ids(parse<Window>(fd, 'windows'), (w) => `w${String(w.start).replace(':', '')}`).filter((w) => /^\d\d:\d\d$/.test(w.start) && /^\d\d:\d\d$/.test(w.end));
+      if (!windows.length) { error = 'Add at least one arrival time.'; break; }
+      windows.sort((a, b) => a.start.localeCompare(b.start));
+      config.schedule = {
+        ...config.schedule, windows, workingDays: fd.getAll('workingDays').map(Number), crews: Math.max(1, num(fd.get('crews'), 1)),
+        leadHours: Math.max(0, num(fd.get('leadHours'), 24)), maxDaysAhead: Math.max(1, num(fd.get('maxDaysAhead'), 60)),
+        blockedDates: String(fd.get('blockedDates') ?? '').split(/[\s,]+/).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort(),
+      };
+      break;
+    }
+    case 'services': {
+      const rows = ids(parse<Service & { mBase: number; mBed: number; mBath: number }>(fd, 'services'), (s) => s.name);
+      if (!rows.length) { error = 'Keep at least one service.'; break; }
+      config.services = rows.filter((s) => s.name?.trim()).map((s) => ({
+        id: s.id, name: s.name.trim(), description: s.description?.trim() || undefined, base: num(s.base), perBedroom: num(s.perBedroom), perBathroom: num(s.perBathroom), minimum: num(s.minimum),
+        minutes: { base: num(s.mBase, 60), perBedroom: num(s.mBed), perBathroom: num(s.mBath) },
+        frequencies: (s.frequencies ?? []).filter((f) => config.frequencies.some((x) => x.id === f)).length ? s.frequencies.filter((f) => config.frequencies.some((x) => x.id === f)) : [config.frequencies[0].id],
+      }));
+      break;
+    }
+    case 'frequencies': {
+      const rows = ids(parse<Frequency & { pct: number }>(fd, 'frequencies'), (f) => f.label).filter((f) => f.label?.trim());
+      if (!rows.length) { error = 'Keep at least one frequency.'; break; }
+      config.frequencies = rows.map((f) => ({ id: f.id, label: f.label.trim(), discountBps: Math.round(num(f.pct) * 100), ...(f.popular ? { popular: true } : {}) }));
+      const valid = new Set(config.frequencies.map((f) => f.id));
+      for (const s of config.services) { s.frequencies = s.frequencies.filter((f) => valid.has(f)); if (!s.frequencies.length) s.frequencies = [config.frequencies[0].id]; }
+      break;
+    }
+    case 'extras': {
+      config.extras = ids(parse<Extra>(fd, 'extras'), (e) => e.label).filter((e) => e.label?.trim()).map((e) => ({
+        id: e.id, label: e.label.trim(), icon: e.icon || undefined, price: num(e.price), minutes: num(e.minutes), ...(e.repeat ? { repeat: true } : {}), ...(num(e.maxQty) > 1 ? { maxQty: num(e.maxQty), unit: e.unit || undefined } : {}),
+      }));
+      config.modifiers = ids(parse<Modifier>(fd, 'modifiers'), (m) => m.label).filter((m) => m.label?.trim()).map((m) => ({ id: m.id, label: m.label.trim(), hint: m.hint || undefined, amount: num(m.amount), minutes: num(m.minutes) || undefined }));
+      break;
+    }
+    case 'home': {
+      const opt = (k: string) => ids(parse<Option>(fd, k), (o) => o.label).filter((o) => o.label?.trim()).map((o) => ({ id: o.id, label: o.label.trim(), add: num(o.add) }));
+      const sqftBands = opt('sqftBands'), homeTypes = opt('homeTypes');
+      if (!sqftBands.length || !homeTypes.length) { error = 'Keep at least one size and one home type.'; break; }
+      config.home = {
+        bedrooms: { min: num(fd.get('bedMin')), max: Math.max(num(fd.get('bedMin')), num(fd.get('bedMax'), 6)), zeroLabel: String(fd.get('zeroLabel') ?? '').trim() || undefined },
+        bathrooms: { min: num(fd.get('bathMin'), 1), max: Math.max(num(fd.get('bathMin'), 1), num(fd.get('bathMax'), 5)), step: fd.get('halfBaths') ? 0.5 : 1 },
+        sqftBands, homeTypes,
+      };
+      break;
+    }
+    case 'areas': {
+      const rows = parse<ServiceArea & { pct: number }>(fd, 'areas').filter((a) => String(a.prefix ?? '').trim());
+      if (!rows.length) { error = 'Add at least one service area.'; break; }
+      config.serviceAreas = rows.map((a) => ({ prefix: String(a.prefix).toUpperCase().replace(/\s/g, ''), label: String(a.label ?? '').trim() || String(a.prefix), taxRateBps: Math.round(num(a.pct) * 100), taxLabel: String(a.taxLabel ?? '').trim() || undefined }));
+      break;
+    }
+    case 'cancellation': {
+      settings.cancellation = readFlat(fd, 'cancellation', settings.cancellation);
+      settings.cancellation.providerShareBps = Math.round(num(fd.get('providerSharePct')) * 100);
+      config.policies = {
+        included: String(fd.get('included') ?? '').split('\n').map((x) => x.trim()).filter(Boolean),
+        notIncluded: String(fd.get('notIncluded') ?? '').split('\n').map((x) => x.trim()).filter(Boolean),
+        cancellation: String(fd.get('policyText') ?? '').trim() || undefined,
+      };
+      break;
+    }
+    case 'payments': {
+      const before = settings.payment;
+      settings.payment = readFlat(fd, 'payment', settings.payment);
+      if (!settings.payment.stripeSecretKey) settings.payment.stripeSecretKey = before.stripeSecretKey; // blank field = keep current key
+      if (fd.get('clearStripe')) { settings.payment.stripeSecretKey = ''; settings.payment.stripePublishableKey = ''; }
+      if (settings.payment.stripeSecretKey && !/^(sk|rk)_(test|live)_/.test(settings.payment.stripeSecretKey)) { error = 'That does not look like a Stripe secret key (sk_live_... or sk_test_...).'; break; }
+      const mode = String(fd.get('paymentMode') || config.payment.mode) as CompanyConfig['payment']['mode'];
+      config.payment = { ...config.payment, mode, note: String(fd.get('paymentNote') ?? '').trim() || undefined };
+      break;
+    }
+    case 'providers': settings.provider = readFlat(fd, 'provider', settings.provider); break;
+    case 'customers': settings.customer = readFlat(fd, 'customer', settings.customer); break;
+    case 'marketing': {
+      settings.marketing = readFlat(fd, 'marketing', settings.marketing);
+      settings.marketing.dailyDiscounts = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [String(d), Math.min(90, Math.max(0, num(fd.get(`daily${d}`))))]).filter(([, v]) => Number(v) > 0));
+      break;
+    }
+    case 'leads': {
+      settings.leads = readFlat(fd, 'leads', settings.leads);
+      settings.leads.followUp2Coupon = normalizeCode(settings.leads.followUp2Coupon);
+      const steps: Record<string, string[]> = { ...settings.leads.steps };
+      for (const k of Object.keys(DEFAULT_SETTINGS.leads.steps)) if (fd.has(`steps.${k}`)) steps[k] = String(fd.get(`steps.${k}`)).split('\n').map((x) => x.trim()).filter(Boolean);
+      settings.leads.steps = steps;
+      break;
+    }
+    case 'checklists': {
+      const rows = parse<{ id?: string; name: string; serviceIds: string[]; items: string }>(fd, 'checklists').filter((c) => c.name?.trim());
+      settings.checklists = ids(rows, (c) => c.name).map((c) => ({
+        id: c.id, name: c.name.trim(), serviceIds: c.serviceIds ?? [],
+        items: String(c.items ?? '').split('\n').map((x) => x.trim()).filter(Boolean).map((label, i) => ({ id: `i${i + 1}`, label })),
+      }));
+      break;
+    }
+    case 'notifications': {
+      const n: CompanySettings['notifications'] = {};
+      for (const t of TEMPLATES) {
+        const subject = String(fd.get(`${t.key}.subject`) ?? '').trim(), body = String(fd.get(`${t.key}.body`) ?? '').trim();
+        n[t.key] = { email: fd.get(`${t.key}.email`) === 'on', sms: fd.get(`${t.key}.sms`) === 'on', ...(subject && subject !== t.subject ? { subject } : {}), ...(body && body !== t.body ? { body } : {}) };
+      }
+      settings.notifications = n;
+      break;
+    }
+    case 'sms': {
+      const before = settings.sms;
+      settings.sms = readFlat(fd, 'sms', settings.sms);
+      if (!settings.sms.twilioToken) settings.sms.twilioToken = before.twilioToken;
+      break;
+    }
+    case 'form': {
+      allowedOrigins = String(fd.get('allowedOrigins') ?? '').split(/[\s,]+/).map((o) => o.trim().replace(/\/$/, '')).filter((o) => /^https?:\/\/[^/]+$/.test(o));
+      break;
+    }
+    default: redirect('/admin/settings');
+  }
+  if (error) redirect(`${back}?error=${encodeURIComponent(error)}`);
+  const db = await getDb();
+  await db.update(schema.companies).set({ settings, config, allowedOrigins, name: config.company.name }).where(eq(schema.companies.id, company.id));
+  await logActivity(company.id, user, 'Changed settings', 'settings', company.id, { section });
+  revalidatePath('/admin', 'layout');
+  redirect(`${back}?msg=Saved.`);
+}

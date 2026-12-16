@@ -12,7 +12,8 @@ export default function Login() {
         <label className="block"><span className="label">Email</span><input className="input" name="email" type="email" autoComplete="email" required /></label>
         <label className="block"><span className="label">Password</span><input className="input" name="password" type="password" autoComplete="current-password" required /></label>
       </AuthForm>
-      <p className="mt-4 text-center text-muted">New here? <Link className="text-brand-700 underline" href="/admin/signup">Create your company</Link></p>
+      <p className="mt-3 text-center"><Link className="text-brand-700 underline" href="/admin/forgot">Forgot password?</Link></p>
+      <p className="mt-2 text-center text-muted">New here? <Link className="text-brand-700 underline" href="/admin/signup">Create your company</Link></p>
     </>
   );
 }

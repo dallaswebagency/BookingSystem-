@@ -1,0 +1,423 @@
+import { notFound } from 'next/navigation';
+import { and, eq, inArray } from 'drizzle-orm';
+import { requireAdmin, fullName } from '@/lib/auth';
+import { getDb, schema } from '@/db';
+import { PageHeader, Flash } from '@/components/ui';
+import { ListEditor } from '@/components/ListEditor';
+import { PersonFields } from '@/components/PersonForm';
+import { TEMPLATES, SHORT_CODES } from '@/lib/notify';
+import { LEAD_KINDS } from '@/lib/leads';
+import { WEEKDAYS } from '@/lib/format';
+import { one, type SP } from '@/lib/params';
+import { saveSettingsAction } from '../actions';
+import { createPersonAction, staffRoleAction } from '../../people-actions';
+
+export const metadata = { title: 'Settings' };
+
+function Card({ title, sub, children }: { title: string; sub?: string; children: React.ReactNode }) {
+  return <section className="card space-y-4 p-5"><div><h2 className="text-[16px] font-semibold">{title}</h2>{sub && <p className="mt-0.5 text-muted">{sub}</p>}</div>{children}</section>;
+}
+function Toggle({ name, label, hint, on }: { name: string; label: string; hint?: string; on: boolean }) {
+  return (
+    <label className="flex items-start gap-2.5">
+      <input type="hidden" name={`_b.${name}`} value="1" />
+      <input type="checkbox" name={name} defaultChecked={on} className="mt-1" />
+      <span><span className="font-medium">{label}</span>{hint && <span className="block text-[13px] text-muted">{hint}</span>}</span>
+    </label>
+  );
+}
+function F({ name, label, value, type = 'text', hint, step, className, placeholder }: { name: string; label: string; value: string | number | undefined; type?: string; hint?: string; step?: string; className?: string; placeholder?: string }) {
+  return <label className={`block ${className ?? ''}`}><span className="label">{label}</span><input name={name} type={type} step={step} defaultValue={value ?? ''} placeholder={placeholder} className="input" />{hint && <span className="mt-1 block text-[12.5px] text-muted">{hint}</span>}</label>;
+}
+function Sel({ name, label, value, options, hint }: { name: string; label: string; value: string; options: [string, string][]; hint?: string }) {
+  return <label className="block"><span className="label">{label}</span><select name={name} defaultValue={value} className="input">{options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>{hint && <span className="mt-1 block text-[12.5px] text-muted">{hint}</span>}</label>;
+}
+
+export default async function SettingsSection({ params, searchParams }: { params: Promise<{ section: string }>; searchParams: SP }) {
+  const { company, settings: s, user } = await requireAdmin();
+  const section = (await params).section;
+  const sp = await searchParams;
+  const c = company.config;
+  const appUrl = (process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '');
+  const freqOpts = c.frequencies.map((f) => ({ value: f.id, label: f.label }));
+  const svcOpts = c.services.map((x) => ({ value: x.id, label: x.name }));
+  const Save = ({ label = 'Save changes' }: { label?: string }) => <div className="sticky bottom-0 -mx-1 bg-canvas/90 px-1 py-3 backdrop-blur"><button className="btn-primary">{label}</button></div>;
+
+  let title = '', sub = '', body: React.ReactNode = null;
+
+  switch (section) {
+    case 'general':
+      title = 'General'; sub = 'Your business details, how dates and money look, and the payment types you take.';
+      body = <>
+        <Card title="Business">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <F name="name" label="Business name" value={c.company.name} />
+            <F name="email" label="Business email (replies go here)" value={c.company.email} type="email" />
+            <F name="phone" label="Phone" value={c.company.phone} />
+            <F name="logo" label="Logo URL" value={c.company.logo} placeholder="https://..." />
+            <F name="brandColor" label="Brand colour (booking form buttons)" value={c.company.brandColor} type="color" />
+            <F name="timezone" label="Time zone" value={c.company.timezone} hint="e.g. America/Edmonton, America/Chicago, Europe/London" />
+            <F name="currency" label="Currency" value={c.company.currency} hint="CAD, USD, GBP, AUD, EUR" />
+            <F name="locale" label="Language and region" value={c.company.locale} hint="en-CA, en-US, en-GB, en-AU" />
+          </div>
+        </Card>
+        <Card title="Display">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Sel name="general.dateFormat" label="Date format" value={s.general.dateFormat} options={[['MM/DD/YYYY', 'MM/DD/YYYY'], ['DD/MM/YYYY', 'DD/MM/YYYY'], ['YYYY-MM-DD', 'YYYY-MM-DD']]} />
+            <Sel name="general.timeFormat" label="Time format" value={s.general.timeFormat} options={[['12h', '12 hour'], ['24h', '24 hour']]} />
+            <Sel name="general.calendarDefault" label="Dashboard calendar opens on" value={s.general.calendarDefault} options={[['month', 'Month'], ['week', 'Week'], ['day', 'Day'], ['list', 'List']]} />
+          </div>
+        </Card>
+        <Card title="Payment types">
+          <Toggle name="general.acceptCard" label="Credit card" on={s.general.acceptCard} />
+          <Toggle name="general.acceptCash" label="Cash / check" on={s.general.acceptCash} />
+          <F name="general.cashLabel" label="Name for cash payments" value={s.general.cashLabel} className="max-w-xs" />
+        </Card>
+        <Card title="Links">
+          <F name="general.googleReviewUrl" label="Google review link" value={s.general.googleReviewUrl} hint="Happy customers are asked to paste their review here after rating you." placeholder="https://g.page/r/.../review" />
+          <F name="general.supportUrl" label="Help / FAQ page" value={s.general.supportUrl} placeholder="https://yoursite.com/faq" />
+        </Card>
+        <Save />
+      </>;
+      break;
+
+    case 'scheduling':
+      title = 'Scheduling & time spots'; sub = 'When customers can book, how many jobs fit in each time spot, and how jobs reach providers.';
+      body = <>
+        <Card title="Booking spots" sub="The arrival times customers pick from. Each spot takes up to the number of jobs below.">
+          <ListEditor name="windows" initial={c.schedule.windows.map((w) => ({ ...w }))} blank={{ id: '', start: '09:00', end: '11:00' }} addLabel="Add time spot" minRows={1}
+            columns={[{ key: 'start', label: 'Arrive from', type: 'time' }, { key: 'end', label: 'Arrive by', type: 'time' }]} />
+          <div className="grid gap-3 sm:grid-cols-3">
+            <F name="crews" label="Jobs per time spot" value={c.schedule.crews} type="number" hint="Usually the number of teams you have." />
+            <F name="leadHours" label="Book at least (hours ahead)" value={c.schedule.leadHours} type="number" />
+            <F name="maxDaysAhead" label="Book up to (days ahead)" value={c.schedule.maxDaysAhead} type="number" />
+          </div>
+          <fieldset><legend className="label">Working days</legend>
+            <div className="flex flex-wrap gap-4">{WEEKDAYS.map((d, i) => <label key={d} className="flex items-center gap-1.5"><input type="checkbox" name="workingDays" value={i} defaultChecked={c.schedule.workingDays.includes(i)} />{d}</label>)}</div></fieldset>
+          <label className="block"><span className="label">Holidays and closed days (YYYY-MM-DD, one per line)</span><textarea name="blockedDates" rows={4} defaultValue={c.schedule.blockedDates.join('\n')} className="input font-mono text-[13px]" /></label>
+        </Card>
+        <Card title="Assigning jobs">
+          <Sel name="scheduling.assign" label="New online bookings" value={s.scheduling.assign} options={[['manual', 'Go to the Unassigned folder, the office assigns'], ['auto', 'Are given to the best free provider automatically']]} />
+          <Toggle name="scheduling.spotsFromProviders" label="Only show spots where a provider is free" hint="Uses each provider's hours, days off, services and areas. Off = only the jobs-per-spot limit counts." on={s.scheduling.spotsFromProviders} />
+          <Toggle name="scheduling.providersSeeUnassigned" label="Providers can see and take unassigned jobs" hint="Only jobs that fit their hours, services and areas." on={s.scheduling.providersSeeUnassigned} />
+          <Toggle name="scheduling.waitlist" label="Waiting list on the booking form" hint="When a day is full, customers can still request it. It lands in Unassigned marked Waiting list." on={s.scheduling.waitlist} />
+          <Toggle name="scheduling.sameDay" label="Allow same-day bookings" on={s.scheduling.sameDay} />
+          <F name="scheduling.recurringWeeksAhead" label="Create recurring visits this many weeks ahead" value={s.scheduling.recurringWeeksAhead} type="number" className="max-w-xs" />
+        </Card>
+        <Save />
+      </>;
+      break;
+
+    case 'cancellation':
+      title = 'Cancellations & policies'; sub = 'What customers can change themselves, the cancellation fee, and the policy text on your booking form.';
+      body = <>
+        <Card title="Customer changes">
+          <Toggle name="cancellation.customerCanReschedule" label="Customers can reschedule from their dashboard" on={s.cancellation.customerCanReschedule} />
+          <Toggle name="cancellation.customerCanCancel" label="Customers can cancel from their dashboard" on={s.cancellation.customerCanCancel} />
+        </Card>
+        <Card title="Cancellation fee">
+          <Toggle name="cancellation.feeEnabled" label="Charge a fee for late cancellations" on={s.cancellation.feeEnabled} />
+          <div className="grid gap-3 sm:grid-cols-4">
+            <Sel name="cancellation.feeType" label="Fee type" value={s.cancellation.feeType} options={[['flat', 'Flat amount'], ['percent', '% of booking']]} />
+            <F name="cancellation.feeAmount" label="Amount ($ or %)" value={s.cancellation.feeAmount} type="number" step="0.01" />
+            <F name="cancellation.feeHoursBefore" label="Within (hours of arrival)" value={s.cancellation.feeHoursBefore} type="number" />
+            <F name="providerSharePct" label="Share paid to provider (%)" value={s.cancellation.providerShareBps / 100} type="number" />
+          </div>
+          <label className="block"><span className="label">Cancellation reasons (one per line)</span><textarea name="cancellation.reasons" rows={5} defaultValue={s.cancellation.reasons.join('\n')} className="input" /></label>
+        </Card>
+        <Card title="Policy text on the booking form">
+          <label className="block"><span className="label">What&apos;s included (one per line)</span><textarea name="included" rows={4} defaultValue={(c.policies?.included ?? []).join('\n')} className="input" /></label>
+          <label className="block"><span className="label">Not included (one per line)</span><textarea name="notIncluded" rows={3} defaultValue={(c.policies?.notIncluded ?? []).join('\n')} className="input" /></label>
+          <label className="block"><span className="label">Cancellation policy</span><textarea name="policyText" rows={3} defaultValue={c.policies?.cancellation ?? ''} className="input" /></label>
+        </Card>
+        <Save />
+      </>;
+      break;
+
+    case 'payments':
+      title = 'Payments'; sub = 'Connect Stripe to save cards when customers book and charge after the job.';
+      body = <>
+        <Card title="Stripe" sub={s.payment.stripeSecretKey ? `Connected (${s.payment.stripeSecretKey.slice(0, 8)}…${s.payment.stripeSecretKey.slice(-4)})` : 'Not connected. Until you connect, card bookings are saved without a card and you can mark jobs paid by hand.'}>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <F name="payment.stripePublishableKey" label="Publishable key" value={s.payment.stripePublishableKey} placeholder="pk_live_..." />
+            <F name="payment.stripeSecretKey" label="Secret key" value="" type="password" placeholder={s.payment.stripeSecretKey ? 'Leave blank to keep the current key' : 'sk_live_...'} />
+          </div>
+          {s.payment.stripeSecretKey && <label className="flex items-center gap-2 text-red-700"><input type="checkbox" name="clearStripe" /> Disconnect Stripe</label>}
+          <p className="text-[13px] text-muted">Find these in Stripe under Developers &gt; API keys. Test keys (sk_test_) work for trying it out.</p>
+        </Card>
+        <Card title="When to charge">
+          <Sel name="paymentMode" label="Booking form payment" value={c.payment.mode} options={[['after_job', 'Save the card, charge after the job'], ['none', "Don't ask for a card online"]]} />
+          <F name="paymentNote" label="Payment note on the form" value={c.payment.note} placeholder="Your card is saved securely and charged after the clean." />
+          <Toggle name="payment.autoChargeAfterJob" label="Charge automatically when a job is completed" hint="Off = jobs wait in Booking charges until you charge them." on={s.payment.autoChargeAfterJob} />
+          <F name="payment.holdHoursBefore" label="Put a hold on the card this many hours before the job (0 = no hold)" value={s.payment.holdHoursBefore} type="number" className="max-w-md" hint="Like a deposit without taking money upfront. If the hold fails you see it under Declined." />
+          <Toggle name="payment.chargeUnassigned" label="Auto-charge jobs even if no provider was assigned" on={s.payment.chargeUnassigned} />
+        </Card>
+        <Save />
+      </>;
+      break;
+
+    case 'providers':
+      title = 'Provider options'; sub = 'Default pay and what providers can see and change.';
+      body = <>
+        <Card title="Default pay" sub="Used for providers who don't have their own rate.">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Sel name="provider.defaultPayType" label="Pay type" value={s.provider.defaultPayType} options={[['percent', '% of job'], ['hourly', 'Hourly'], ['fixed', 'Fixed per job']]} />
+            <F name="provider.defaultPayRate" label="Rate" value={s.provider.defaultPayRate} type="number" step="0.01" />
+            <Sel name="provider.payOn" label="% is worked out on" value={s.provider.payOn} options={[['adjusted', 'Final price (after adjustments)'], ['original', 'Original price']]} />
+          </div>
+        </Card>
+        <Card title="What providers see">
+          <Toggle name="provider.showPrice" label="Job price" on={s.provider.showPrice} />
+          <Toggle name="provider.showCustomerPhone" label="Customer phone" on={s.provider.showCustomerPhone} />
+          <Toggle name="provider.showCustomerEmail" label="Customer email" on={s.provider.showCustomerEmail} />
+          <Toggle name="provider.seeRatings" label="Their ratings and reviews" on={s.provider.seeRatings} />
+          <Toggle name="provider.canEditHours" label="Providers can change their own working hours and days off" on={s.provider.canEditHours} />
+        </Card>
+        <Save />
+      </>;
+      break;
+
+    case 'customers':
+      title = 'Customer options'; sub = 'What customers see in their dashboard and after a job.';
+      body = <>
+        <Card title="Dashboard">
+          <Toggle name="customer.showProviderName" label="Show the assigned provider's name" on={s.customer.showProviderName} />
+        </Card>
+        <Card title="Ratings">
+          <Toggle name="customer.askForRating" label="Ask customers to rate each completed job" on={s.customer.askForRating} />
+          <F name="customer.reviewCopyMinStars" label="Ask to copy the review to Google from this many stars" value={s.customer.reviewCopyMinStars} type="number" className="max-w-xs" hint="Set the Google link in General." />
+        </Card>
+        <Save />
+      </>;
+      break;
+
+    case 'services':
+      title = 'Services & pricing'; sub = 'Price = base + per bedroom + per bathroom + size + home type + extras, never below the minimum. Time works the same way and decides how long the job blocks a provider.';
+      body = <>
+        <Card title="Services">
+          <ListEditor name="services" addLabel="Add service" minRows={1} layout="cards"
+            initial={c.services.map((x) => ({ id: x.id, name: x.name, description: x.description ?? '', base: x.base, perBedroom: x.perBedroom, perBathroom: x.perBathroom, minimum: x.minimum, mBase: x.minutes.base, mBed: x.minutes.perBedroom, mBath: x.minutes.perBathroom, frequencies: x.frequencies }))}
+            blank={{ id: '', name: '', description: '', base: 100, perBedroom: 20, perBathroom: 25, minimum: 120, mBase: 90, mBed: 30, mBath: 30, frequencies: [c.frequencies[0]?.id] }}
+            columns={[
+              { key: 'name', label: 'Name', width: 'wide' }, { key: 'base', label: 'Base price $', type: 'number' }, { key: 'minimum', label: 'Minimum $', type: 'number' },
+              { key: 'perBedroom', label: '+ $ per bedroom', type: 'number' }, { key: 'perBathroom', label: '+ $ per bathroom', type: 'number' },
+              { key: 'mBase', label: 'Base time (min)', type: 'number' }, { key: 'mBed', label: '+ min per bedroom', type: 'number' }, { key: 'mBath', label: '+ min per bathroom', type: 'number' },               { key: 'description', label: 'Description on the form', type: 'textarea' }, { key: 'frequencies', label: 'Frequencies offered', type: 'multi', options: freqOpts },
+            ]} />
+        </Card>
+        <Save />
+      </>;
+      break;
+
+    case 'frequencies':
+      title = 'Frequencies'; sub = 'How often customers can book, and the discount for each. The discount applies to every visit.';
+      body = <><Card title="Frequencies">
+        <ListEditor name="frequencies" addLabel="Add frequency" minRows={1} initial={c.frequencies.map((f) => ({ id: f.id, label: f.label, pct: f.discountBps / 100, popular: !!f.popular }))} blank={{ id: '', label: '', pct: 0, popular: false }}
+          columns={[{ key: 'id', label: 'Id (used for scheduling: once, weekly, biweekly, every4)', width: '260px' }, { key: 'label', label: 'Name' }, { key: 'pct', label: 'Discount %', type: 'number', width: '100px' }, { key: 'popular', label: 'Most popular', type: 'checkbox', width: '100px' }]} />
+        <p className="text-[13px] text-muted">The id sets the gap between visits: once, weekly, biweekly, every3, every4 or monthly. Names can be anything.</p>
+      </Card><Save /></>;
+      break;
+
+    case 'home':
+      title = 'Rooms & home size'; sub = 'The bedroom and bathroom range, and the size and home-type options with what each adds to the price.';
+      body = <>
+        <Card title="Rooms">
+          <div className="grid gap-3 sm:grid-cols-5">
+            <F name="bedMin" label="Bedrooms from" value={c.home.bedrooms.min} type="number" />
+            <F name="bedMax" label="Bedrooms up to" value={c.home.bedrooms.max} type="number" />
+            <F name="zeroLabel" label="Name for 0 bedrooms" value={c.home.bedrooms.zeroLabel} />
+            <F name="bathMin" label="Bathrooms from" value={c.home.bathrooms.min} type="number" />
+            <F name="bathMax" label="Bathrooms up to" value={c.home.bathrooms.max} type="number" />
+          </div>
+          <label className="flex items-center gap-2"><input type="checkbox" name="halfBaths" defaultChecked={c.home.bathrooms.step === 0.5} /> Allow half bathrooms (charged at half price)</label>
+        </Card>
+        <Card title="Home size"><ListEditor name="sqftBands" addLabel="Add size" minRows={1} initial={c.home.sqftBands.map((o) => ({ ...o }))} blank={{ id: '', label: '', add: 0 }} columns={[{ key: 'label', label: 'Label' }, { key: 'add', label: 'Adds $', type: 'number', width: '120px' }]} /></Card>
+        <Card title="Home type"><ListEditor name="homeTypes" addLabel="Add home type" minRows={1} initial={c.home.homeTypes.map((o) => ({ ...o }))} blank={{ id: '', label: '', add: 0 }} columns={[{ key: 'label', label: 'Label' }, { key: 'add', label: 'Adds $', type: 'number', width: '120px' }]} /></Card>
+        <Save />
+      </>;
+      break;
+
+    case 'extras':
+      title = 'Extras & options'; sub = 'Add-ons with their own price and time, and yes/no options that change the price (own supplies, pets).';
+      body = <>
+        <Card title="Extras">
+          <ListEditor name="extras" addLabel="Add extra" layout="cards" initial={c.extras.map((e) => ({ ...e, maxQty: e.maxQty ?? 1, unit: e.unit ?? '', repeat: !!e.repeat, icon: e.icon ?? '' }))} blank={{ id: '', label: '', price: 25, minutes: 30, repeat: false, maxQty: 1, unit: '', icon: '' }}
+            columns={[{ key: 'label', label: 'Name', width: 'wide' }, { key: 'price', label: 'Price $', type: 'number', width: '80px' }, { key: 'minutes', label: 'Minutes', type: 'number', width: '80px' }, { key: 'maxQty', label: 'Max qty', type: 'number', width: '72px' }, { key: 'unit', label: 'Unit (load, room)', width: '110px' },
+              { key: 'repeat', label: 'Every visit', type: 'checkbox', width: '80px' }, { key: 'icon', label: 'Icon', type: 'select', width: '120px', options: [['', 'Default'], ['fridge', 'Fridge'], ['oven', 'Oven'], ['cabinets', 'Cabinets'], ['windows', 'Windows'], ['baseboards', 'Baseboards'], ['blinds', 'Blinds'], ['laundry', 'Laundry'], ['dishes', 'Dishes'], ['walls', 'Walls']].map(([value, label]) => ({ value, label })) }]} />
+          <p className="text-[13px] text-muted">Extras are charged on the first visit only unless &quot;Every visit&quot; is ticked.</p>
+        </Card>
+        <Card title="Options">
+          <ListEditor name="modifiers" addLabel="Add option" initial={c.modifiers.map((m) => ({ ...m, hint: m.hint ?? '', minutes: m.minutes ?? 0 }))} blank={{ id: '', label: '', hint: '', amount: 0, minutes: 0 }}
+            columns={[{ key: 'label', label: 'Question' }, { key: 'hint', label: 'Hint' }, { key: 'amount', label: '$ (minus = discount)', type: 'number', width: '130px' }, { key: 'minutes', label: 'Minutes', type: 'number', width: '80px' }]} />
+        </Card>
+        <Save />
+      </>;
+      break;
+
+    case 'areas':
+      title = 'Service areas & tax'; sub = 'Postal or zip code prefixes you serve. The longest matching prefix wins, so T4A can have a different tax from T4.';
+      body = <><Card title="Areas">
+        <ListEditor name="areas" addLabel="Add area" minRows={1} initial={c.serviceAreas.map((a) => ({ prefix: a.prefix, label: a.label, pct: a.taxRateBps / 100, taxLabel: a.taxLabel ?? '' }))} blank={{ prefix: '', label: '', pct: 0, taxLabel: '' }}
+          columns={[{ key: 'prefix', label: 'Postal / zip prefix', width: '160px' }, { key: 'label', label: 'Area name' }, { key: 'pct', label: 'Tax %', type: 'number', step: '0.001', width: '100px' }, { key: 'taxLabel', label: 'Tax label (GST 5%)', width: '160px' }]} />
+      </Card><Save /></>;
+      break;
+
+    case 'checklists':
+      title = 'Checklists'; sub = 'Lists providers tick off during a job. You can follow along live from the booking.';
+      body = <><Card title="Checklists">
+        <ListEditor name="checklists" addLabel="Add checklist" layout="cards" initial={s.checklists.map((x) => ({ id: x.id, name: x.name, serviceIds: x.serviceIds, items: x.items.map((i) => i.label).join('\n') }))} blank={{ id: '', name: '', serviceIds: [], items: '' }}
+          columns={[{ key: 'name', label: 'Name', width: 'wide' }, { key: 'serviceIds', label: 'For services (none = all)', type: 'multi', options: svcOpts, width: '200px' }, { key: 'items', label: 'Items, one per line', type: 'textarea' }]} />
+      </Card><Save /></>;
+      break;
+
+    case 'marketing':
+      title = 'Referrals, gift cards & discounts'; sub = 'Ways to bring in new customers and fill slow days.';
+      body = <>
+        <Card title="Referrals" sub="Each customer gets a share link in their dashboard. Their friend gets money off the first booking; they get credit when the friend's first job is done.">
+          <Toggle name="marketing.referralsEnabled" label="Referral program on" on={s.marketing.referralsEnabled} />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <F name="marketing.referrerCredit" label="Credit for the customer who refers ($)" value={s.marketing.referrerCredit} type="number" />
+            <F name="marketing.refereeDiscount" label="Discount for the friend's first booking ($)" value={s.marketing.refereeDiscount} type="number" />
+          </div>
+        </Card>
+        <Card title="Gift cards">
+          <Toggle name="marketing.giftCardsEnabled" label="Sell gift cards" hint={`Gift card page: ${appUrl}/gift/${company.key}`} on={s.marketing.giftCardsEnabled} />
+          <F name="marketing.giftCardMin" label="Minimum amount ($)" value={s.marketing.giftCardMin} type="number" className="max-w-xs" />
+        </Card>
+        <Card title="Tips"><Toggle name="marketing.tipsEnabled" label="Customers can add a tip after a job" hint="Tips go to the provider in full and are charged with the job." on={s.marketing.tipsEnabled} /></Card>
+        <Card title="Daily discounts" sub="Percent off for bookings on slow days. Shown on the booking form calendar.">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+            {WEEKDAYS.map((d, i) => <F key={d} name={`daily${i}`} label={`${d.slice(0, 3)} %`} value={s.marketing.dailyDiscounts[String(i)] ?? ''} type="number" />)}
+          </div>
+        </Card>
+        <Save />
+      </>;
+      break;
+
+    case 'leads':
+      title = 'Leads & follow-ups'; sub = 'Catch visitors who leave the booking form, and set the steps for each lead list.';
+      body = <>
+        <Card title="Abandoned booking forms">
+          <Toggle name="leads.captureAbandoned" label="Save visitors who leave the form as hot leads" hint="Saved as soon as they type an email or phone number." on={s.leads.captureAbandoned} />
+          <Toggle name="leads.autoFollowUp" label="Send automatic follow-ups" on={s.leads.autoFollowUp} />
+          <div className="grid gap-3 sm:grid-cols-[160px_1fr]">
+            <F name="leads.followUp1Minutes" label="First nudge after (min)" value={s.leads.followUp1Minutes} type="number" />
+            <label className="block"><span className="label">First nudge (email + SMS)</span><textarea name="leads.followUp1" rows={2} defaultValue={s.leads.followUp1} className="input" /></label>
+            <F name="leads.followUp2Hours" label="Offer after (hours)" value={s.leads.followUp2Hours} type="number" />
+            <label className="block"><span className="label">Offer message (blank = no second message)</span><textarea name="leads.followUp2" rows={2} defaultValue={s.leads.followUp2} className="input" /></label>
+          </div>
+          <F name="leads.followUp2Coupon" label="Coupon code used in {{coupon}}" value={s.leads.followUp2Coupon} className="max-w-xs" hint="Create it under Marketing > Coupons." />
+          <p className="text-[13px] text-muted">Short codes: {'{{first_name}} {{company_name}} {{resume_link}} {{coupon}}'}</p>
+        </Card>
+        <Card title="Funnel steps" sub="One step per line. The office marks each step done as they work a lead.">
+          <div className="grid gap-3 md:grid-cols-2">
+            {LEAD_KINDS.map((k) => <label key={k.kind} className="block"><span className="label">{k.label}</span><textarea name={`steps.${k.kind}`} rows={4} defaultValue={(s.leads.steps[k.kind] ?? []).join('\n')} className="input" /></label>)}
+            <label className="block"><span className="label">Provider applicants (Hiring)</span><textarea name="steps.applicant" rows={4} defaultValue={(s.leads.steps.applicant ?? []).join('\n')} className="input" /></label>
+          </div>
+        </Card>
+        <Save />
+      </>;
+      break;
+
+    case 'notifications':
+      title = 'Email & SMS templates'; sub = 'Switch each message on or off and change the wording. Blank boxes use the default text.';
+      body = <>
+        <p className="card px-4 py-3 text-[13px] text-muted">Short codes: {SHORT_CODES.map((x) => `{{${x}}}`).join(' ')}</p>
+        {(['customer', 'provider', 'admin'] as const).map((aud) => (
+          <Card key={aud} title={{ customer: 'To customers', provider: 'To providers', admin: 'To you and your staff' }[aud]}>
+            {TEMPLATES.filter((t) => t.audience === aud).map((t) => {
+              const cur = s.notifications[t.key] ?? {};
+              return (
+                <details key={t.key} className="rounded-lg border border-line">
+                  <summary className="flex cursor-pointer flex-wrap items-center gap-4 px-3 py-2.5">
+                    <span className="min-w-56 flex-1 font-medium">{t.name}</span>
+                    <label className="flex items-center gap-1.5"><input type="checkbox" name={`${t.key}.email`} defaultChecked={cur.email ?? true} /> Email</label>
+                    {t.sms && <label className="flex items-center gap-1.5"><input type="checkbox" name={`${t.key}.sms`} defaultChecked={cur.sms ?? true} /> SMS</label>}
+                  </summary>
+                  <div className="space-y-2 border-t border-line p-3">
+                    <input name={`${t.key}.subject`} defaultValue={cur.subject ?? t.subject} className="input" />
+                    <textarea name={`${t.key}.body`} defaultValue={cur.body ?? t.body} rows={6} className="input font-mono text-[13px]" />
+                    {t.sms && <p className="text-[13px] text-muted">SMS text: {t.sms}</p>}
+                  </div>
+                </details>
+              );
+            })}
+          </Card>
+        ))}
+        <Save />
+      </>;
+      break;
+
+    case 'sms':
+      title = 'SMS (Twilio)'; sub = 'Text reminders and alerts. Without Twilio, texts are only written to the message log.';
+      body = <><Card title="Twilio">
+        <div className="grid gap-3 sm:grid-cols-3">
+          <F name="sms.twilioSid" label="Account SID" value={s.sms.twilioSid} />
+          <F name="sms.twilioToken" label="Auth token" value="" type="password" placeholder={s.sms.twilioToken ? 'Leave blank to keep' : ''} />
+          <F name="sms.from" label="From number" value={s.sms.from} placeholder="+14035550100" />
+        </div>
+      </Card><Save /></>;
+      break;
+
+    case 'form': {
+      title = 'Booking form & embed code'; sub = 'Put your booking form on any website: WordPress, Wix, Squarespace, Webflow, Shopify, or plain HTML.';
+      const embed = `<div id="cleanbook"></div>\n<script src="${appUrl}/widget.js" data-company="${company.key}" data-api="${appUrl}/api/v1" defer></script>`;
+      body = <>
+        <Card title="Your booking page" sub="A hosted page you can link to from anywhere, no website needed.">
+          <a href={`${appUrl}/book/${company.key}`} target="_blank" className="font-medium text-brand-700 underline">{appUrl}/book/{company.key}</a>
+          <div className="flex flex-wrap gap-2 text-[13px]">
+            <a className="btn-ghost btn-sm" target="_blank" href={`${appUrl}/portal/${company.key}`}>Customer login</a>
+            <a className="btn-ghost btn-sm" target="_blank" href={`${appUrl}/pro/${company.key}`}>Provider login</a>
+            <a className="btn-ghost btn-sm" target="_blank" href={`${appUrl}/gift/${company.key}`}>Gift cards</a>
+            <a className="btn-ghost btn-sm" target="_blank" href={`${appUrl}/contact/${company.key}`}>Contact / quote form</a>
+            <a className="btn-ghost btn-sm" target="_blank" href={`${appUrl}/apply/${company.key}`}>Become a cleaner</a>
+            <a className="btn-ghost btn-sm" target="_blank" href={`${appUrl}/reviews/${company.key}`}>Reviews page</a>
+          </div>
+        </Card>
+        <Card title="Embed code" sub="Paste this where the form should appear on your site.">
+          <pre className="overflow-x-auto rounded-lg bg-zinc-900 p-4 text-[12.5px] text-zinc-100">{embed}</pre>
+          <p className="text-[13px] text-muted">WordPress: install the CleanBook plugin and use the shortcode [cleanbook company=&quot;{company.key}&quot;]. React/Next.js: &lt;CleanBook company=&quot;{company.key}&quot; /&gt; from @cleanbook/react. Reviews widget: &lt;iframe src=&quot;{appUrl}/reviews/{company.key}?embed=1&quot;&gt;.</p>
+        </Card>
+        <Card title="Allowed websites" sub="Only these sites can load your form. Leave empty while you set up.">
+          <textarea name="allowedOrigins" rows={3} defaultValue={company.allowedOrigins.join('\n')} placeholder="https://www.yourcleaning.com" className="input font-mono text-[13px]" />
+        </Card>
+        <Save />
+      </>;
+      break;
+    }
+
+    case 'staff': {
+      title = 'Staff members'; sub = 'Office staff log in to this dashboard with their own account. Everything they change is in Logs.';
+      const db = await getDb();
+      const staff = await db.select().from(schema.users).where(and(eq(schema.users.companyId, company.id), inArray(schema.users.role, ['owner', 'staff'])));
+      return (
+        <>
+          <Flash msg={one(sp.msg) || undefined} error={one(sp.error) || undefined} />
+          <PageHeader title={title} sub={sub} />
+          <div className="space-y-5">
+            <div className="card overflow-x-auto"><table className="table"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th /></tr></thead>
+              <tbody>{staff.map((m) => <tr key={m.id}><td>{fullName(m)}</td><td>{m.email}</td><td className="capitalize">{m.role}</td><td>{m.active ? (m.passwordHash ? 'Active' : 'Invited') : 'Removed'}</td>
+                <td className="text-right">{m.role === 'staff' && user.role === 'owner' && <form action={staffRoleAction}><input type="hidden" name="userId" value={m.id} /><input type="hidden" name="op" value={m.active ? 'remove' : 'restore'} /><button className={m.active ? 'btn-danger btn-sm' : 'btn-ghost btn-sm'}>{m.active ? 'Remove access' : 'Restore'}</button></form>}</td></tr>)}</tbody></table></div>
+            {user.role === 'owner' && <form action={createPersonAction} className="card space-y-4 p-5">
+              <h2 className="text-[16px] font-semibold">Add staff member</h2>
+              <input type="hidden" name="role" value="staff" /><input type="hidden" name="invite" value="1" />
+              <PersonFields address={false} />
+              <button className="btn-primary">Add and send invite</button>
+            </form>}
+          </div>
+        </>
+      );
+    }
+    default: notFound();
+  }
+
+  return (
+    <>
+      <Flash msg={one(sp.msg) || undefined} error={one(sp.error) || undefined} />
+      <PageHeader title={title} sub={sub} />
+      <form action={saveSettingsAction} className="space-y-5">
+        <input type="hidden" name="section" value={section} />
+        {body}
+      </form>
+    </>
+  );
+}

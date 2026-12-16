@@ -22,7 +22,7 @@ async function target(companyId: number, id: number) {
   if (!u) redirect('/admin');
   return u;
 }
-const pathOf = (u: User) => `/admin/${u.role === 'provider' ? 'providers' : u.role === 'customer' ? 'customers' : 'settings/staff'}/${u.id}`;
+const pathOf = (u: User) => `/admin/${u.role === 'provider' ? 'providers' : u.role === 'customer' ? 'customers' : 'settings/staff'}${u.role === 'staff' ? '' : `/${u.id}`}`;
 
 function personFields(fd: FormData) {
   return {
