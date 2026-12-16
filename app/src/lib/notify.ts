@@ -1,0 +1,178 @@
+import 'server-only';
+import { eq } from 'drizzle-orm';
+import { getDb, schema } from '@/db';
+import type { Booking, Company, User } from '@/db/schema';
+import { withDefaults } from './settings';
+import { duration, longDate, moneyFor, selectionSummary, windowLabel } from './format';
+import { fullName } from './auth';
+import { cardLink, quoteLink } from './sign';
+
+// Email and SMS templates with short codes like {{customer_first_name}}.
+// Each template can be switched off or rewritten per company (Settings > Notifications).
+// Without SMTP or Twilio set up, messages are only written to the email log so nothing is lost while testing.
+
+export type Audience = 'customer' | 'provider' | 'admin';
+export interface Template { key: string; audience: Audience; name: string; subject: string; body: string; sms?: string }
+
+export const TEMPLATES: Template[] = [
+  { key: 'customer_welcome', audience: 'customer', name: 'New account / set password', subject: 'Set up your {{company_name}} account',
+    body: 'Hi {{customer_first_name}},\n\nYour account with {{company_name}} is ready. Set your password to see and manage your bookings:\n{{set_password_link}}\n\nThis link works for 7 days.' },
+  { key: 'customer_booking_confirmed', audience: 'customer', name: 'Booking confirmed', subject: 'Your cleaning is booked for {{booking_date}}',
+    body: 'Hi {{customer_first_name}},\n\nThanks for booking with {{company_name}}. Here are the details:\n\n{{booking_details}}\n\nManage your booking: {{portal_link}}',
+    sms: '{{company_name}}: you are booked for {{booking_date}}, arrival {{booking_time}}. Ref {{booking_ref}}.' },
+  { key: 'customer_booking_modified', audience: 'customer', name: 'Booking modified', subject: 'Your booking {{booking_ref}} was updated',
+    body: 'Hi {{customer_first_name}},\n\nYour booking was updated. The details now are:\n\n{{booking_details}}\n\nManage your booking: {{portal_link}}' },
+  { key: 'customer_booking_cancelled', audience: 'customer', name: 'Booking cancelled', subject: 'Your booking {{booking_ref}} was cancelled',
+    body: 'Hi {{customer_first_name}},\n\nYour booking on {{booking_date}} has been cancelled.{{cancel_fee_line}}\n\nBook again any time: {{portal_link}}' },
+  { key: 'customer_reminder', audience: 'customer', name: 'Booking reminder (day before)', subject: 'Reminder: {{company_name}} visit {{booking_date}}',
+    body: 'Hi {{customer_first_name}},\n\nA quick reminder that we arrive {{booking_date}} between {{booking_time}}.\n\n{{booking_details}}\n\nNeed to change something? {{portal_link}}',
+    sms: 'Reminder from {{company_name}}: we arrive {{booking_date}}, {{booking_time}}. Reply or call {{company_phone}} with questions.' },
+  { key: 'customer_rate_us', audience: 'customer', name: 'Rate us after the job', subject: 'How did we do?',
+    body: 'Hi {{customer_first_name}},\n\nThanks for having us. How was your clean today? It takes 10 seconds:\n{{rate_link}}' },
+  { key: 'customer_receipt', audience: 'customer', name: 'Receipt after charge', subject: 'Receipt for booking {{booking_ref}}',
+    body: 'Hi {{customer_first_name}},\n\nWe charged {{charge_amount}} for your visit on {{booking_date}}.\n\n{{booking_details}}\n\nThank you!' },
+  { key: 'customer_card_declined', audience: 'customer', name: 'Card declined', subject: 'Payment for booking {{booking_ref}} did not go through',
+    body: 'Hi {{customer_first_name}},\n\nWe could not charge your card for {{booking_date}}. Please update your card here: {{portal_link}}' },
+
+  { key: 'customer_add_card', audience: 'customer', name: 'Add card link', subject: 'Please add a card for your {{company_name}} booking',
+    body: 'Hi {{customer_first_name}},\n\nPlease add a card for your booking on {{booking_date}}. You will only be charged after the job:\n{{card_link}}' },
+  { key: 'customer_quote', audience: 'customer', name: 'Quote', subject: 'Your quote from {{company_name}}: {{booking_total}}',
+    body: 'Hi {{customer_first_name}},\n\nHere is your quote:\n\n{{booking_details}}\n\nBook it in one click: {{quote_link}}' },
+  { key: 'customer_invoice', audience: 'customer', name: 'Invoice', subject: 'Invoice {{invoice_number}} from {{company_name}}',
+    body: 'Hi {{customer_first_name}},\n\nYour invoice {{invoice_number}} for {{invoice_total}} is ready{{invoice_due}}.\n\nView it: {{invoice_link}}' },
+  { key: 'customer_gift_card', audience: 'customer', name: 'Gift card received', subject: '{{purchaser_name}} sent you a {{company_name}} gift card',
+    body: 'Hi {{recipient_name}},\n\n{{purchaser_name}} sent you a {{gift_amount}} gift card for {{company_name}}.\n\n{{gift_message}}\n\nYour code: {{gift_code}}\nBook here: {{book_link}}' },
+  { key: 'customer_referral_credit', audience: 'customer', name: 'Referral credit earned', subject: 'You earned {{credit_amount}} with {{company_name}}',
+    body: 'Hi {{customer_first_name}},\n\nYour friend just had their first clean with us, so we added {{credit_amount}} to your account. It comes off your next booking automatically.' },
+  { key: 'lead_follow_up', audience: 'customer', name: 'Abandoned booking follow-up', subject: '{{subject}}', body: '{{message}}', sms: '{{message}}' },
+  { key: 'provider_welcome', audience: 'provider', name: 'New provider account', subject: 'Your {{company_name}} provider account',
+    body: 'Hi {{provider_first_name}},\n\nYou have been added as a service provider at {{company_name}}. Set your password to see your jobs:\n{{set_password_link}}' },
+  { key: 'provider_new_job', audience: 'provider', name: 'New job assigned', subject: 'New job {{booking_date}}',
+    body: 'Hi {{provider_first_name}},\n\nYou have a new job:\n\n{{booking_details}}\n\nSee it in your dashboard: {{pro_link}}',
+    sms: 'New {{company_name}} job: {{booking_date}} {{booking_time}}, {{booking_city}}.' },
+  { key: 'provider_job_modified', audience: 'provider', name: 'Job modified', subject: 'Job {{booking_ref}} changed',
+    body: 'Hi {{provider_first_name}},\n\nOne of your jobs changed:\n\n{{booking_details}}\n\n{{pro_link}}' },
+  { key: 'provider_job_cancelled', audience: 'provider', name: 'Job cancelled', subject: 'Job {{booking_ref}} cancelled',
+    body: 'Hi {{provider_first_name}},\n\nThe job on {{booking_date}} ({{booking_time}}) was cancelled or moved to someone else.' },
+  { key: 'provider_unassigned_job', audience: 'provider', name: 'New job in unassigned folder', subject: 'Open job {{booking_date}}: want it?',
+    body: 'Hi {{provider_first_name}},\n\nA job is open on {{booking_date}} ({{booking_time}}) in {{booking_city}}. First to take it gets it:\n{{pro_link}}' },
+  { key: 'provider_reminder', audience: 'provider', name: 'One day reminder', subject: 'Tomorrow: {{booking_time}}',
+    body: 'Hi {{provider_first_name}},\n\nReminder for tomorrow:\n\n{{booking_details}}' },
+
+  { key: 'admin_new_booking', audience: 'admin', name: 'New booking', subject: 'New booking {{booking_ref}}: {{customer_name}}',
+    body: 'New booking from {{customer_name}} ({{customer_email}}, {{customer_phone}}).\n\n{{booking_details}}\n\nOpen: {{admin_link}}' },
+  { key: 'admin_unassigned', audience: 'admin', name: 'New booking in unassigned folder', subject: 'Unassigned: {{booking_date}} {{customer_name}}',
+    body: 'A booking needs a provider.\n\n{{booking_details}}\n\nAssign it: {{admin_link}}' },
+  { key: 'admin_booking_modified', audience: 'admin', name: 'Booking modified', subject: 'Booking {{booking_ref}} changed',
+    body: '{{actor_name}} changed booking {{booking_ref}}.\n\n{{booking_details}}\n\n{{admin_link}}' },
+  { key: 'admin_booking_cancelled', audience: 'admin', name: 'Booking cancelled', subject: 'Cancelled: {{booking_ref}} {{customer_name}}',
+    body: '{{actor_name}} cancelled booking {{booking_ref}} on {{booking_date}}. Reason: {{cancel_reason}}.{{cancel_fee_line}}\n\n{{admin_link}}' },
+  { key: 'admin_unassigned_soon', audience: 'admin', name: 'Unassigned booking starts in under 12 hours', subject: 'Still unassigned: {{booking_date}} {{booking_time}}',
+    body: 'Booking {{booking_ref}} for {{customer_name}} starts soon and has no provider.\n\n{{admin_link}}' },
+  { key: 'admin_card_declined', audience: 'admin', name: 'Declined card', subject: 'Card declined: {{booking_ref}}',
+    body: 'Charging {{charge_amount}} for {{customer_name}} failed: {{error}}\n\n{{admin_link}}' },
+  { key: 'admin_poor_rating', audience: 'admin', name: 'Poor rating (3 stars or lower)', subject: '{{rating}} star rating from {{customer_name}}',
+    body: '{{customer_name}} rated booking {{booking_ref}} {{rating}}/5.\n\n"{{review}}"\n\nProvider: {{provider_name}}\n{{admin_link}}' },
+];
+
+export const templateByKey = (k: string) => TEMPLATES.find((t) => t.key === k)!;
+
+const appUrl = () => (process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '');
+
+export function bookingVars(company: Company, b: Booking, customer?: User | null, provider?: User | null): Record<string, string> {
+  const config = company.config;
+  const fmt = moneyFor(config);
+  const s = selectionSummary(config, b.selection);
+  const details = [
+    `Reference: ${b.reference}`,
+    `Date: ${longDate(b.date, config.company.locale)}`,
+    `Arrival: ${windowLabel(config, b.windowId)}`,
+    `Service: ${s.service}, ${s.freq}`,
+    `Home: ${s.rooms}`,
+    s.extras.length ? `Extras: ${s.extras.join(', ')}` : '',
+    `Length: about ${duration(b.durationMin + b.timeAdjustMin)}`,
+    `Address: ${b.address.line1}${b.address.unit ? ' #' + b.address.unit : ''}, ${b.address.city} ${b.address.postalCode}`,
+    `Total: ${fmt(b.totalCents)}`,
+  ].filter(Boolean).join('\n');
+  return {
+    company_name: config.company.name, company_phone: config.company.phone ?? '', company_email: config.company.email ?? '',
+    booking_ref: b.reference, booking_date: longDate(b.date, config.company.locale), booking_time: windowLabel(config, b.windowId),
+    booking_city: b.address.city, booking_total: fmt(b.totalCents), booking_details: details,
+    customer_first_name: customer?.firstName ?? '', customer_name: customer ? fullName(customer) : '', customer_email: customer?.email ?? '', customer_phone: customer?.phone ?? '',
+    provider_first_name: provider?.firstName ?? '', provider_name: provider ? fullName(provider) : 'Unassigned',
+    portal_link: `${appUrl()}/portal/${company.key}`, pro_link: `${appUrl()}/pro/${company.key}`, admin_link: `${appUrl()}/admin/bookings/${b.id}`,
+    rate_link: `${appUrl()}/portal/${company.key}/bookings/${b.id}?rate=1`,
+    card_link: cardLink(company.key, b.reference), quote_link: quoteLink(company.key, b.reference), book_link: `${appUrl()}/book/${company.key}`,
+    cancel_reason: b.cancelReason ?? '', cancel_fee_line: b.cancelFeeCents ? ` A cancellation fee of ${fmt(b.cancelFeeCents)} applies.` : '',
+  };
+}
+
+const fill = (text: string, vars: Record<string, string>) => text.replace(/\{\{(\w+)\}\}/g, (_, k) => vars[k] ?? '');
+
+export const SHORT_CODES = [
+  'company_name', 'company_phone', 'company_email', 'booking_ref', 'booking_date', 'booking_time', 'booking_city', 'booking_total', 'booking_details',
+  'customer_first_name', 'customer_name', 'customer_email', 'customer_phone', 'provider_first_name', 'provider_name',
+  'portal_link', 'pro_link', 'admin_link', 'rate_link', 'card_link', 'quote_link', 'invoice_link', 'invoice_number', 'invoice_total', 'book_link', 'gift_code', 'credit_amount', 'set_password_link', 'cancel_reason', 'cancel_fee_line', 'charge_amount', 'rating', 'review',
+];
+
+async function sendEmail(to: string, subject: string, body: string, replyTo?: string): Promise<{ status: 'sent' | 'logged' | 'failed'; error?: string }> {
+  if (!process.env.SMTP_URL) return { status: 'logged' };
+  try {
+    const nodemailer = await import('nodemailer');
+    const t = nodemailer.createTransport(process.env.SMTP_URL);
+    await t.sendMail({ from: process.env.EMAIL_FROM || 'no-reply@example.com', to, subject, text: body, replyTo });
+    return { status: 'sent' };
+  } catch (e) { return { status: 'failed', error: (e as Error).message }; }
+}
+
+async function sendSms(company: Company, to: string, body: string): Promise<{ status: 'sent' | 'logged' | 'failed'; error?: string }> {
+  const { twilioSid, twilioToken, from } = withDefaults(company.settings).sms;
+  if (!twilioSid || !twilioToken || !from) return { status: 'logged' };
+  try {
+    const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${twilioSid}/Messages.json`, {
+      method: 'POST',
+      headers: { Authorization: 'Basic ' + Buffer.from(`${twilioSid}:${twilioToken}`).toString('base64'), 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ To: to, From: from, Body: body }),
+    });
+    return res.ok ? { status: 'sent' } : { status: 'failed', error: `Twilio ${res.status}` };
+  } catch (e) { return { status: 'failed', error: (e as Error).message }; }
+}
+
+/** Send one template to one person (email, and SMS when the template has an SMS version and it's switched on). */
+export async function notify(company: Company, key: string, to: { email?: string; phone?: string; smsOptIn?: boolean }, vars: Record<string, string>, bookingId?: number) {
+  const t = templateByKey(key);
+  const settings = withDefaults(company.settings);
+  const cfg = Object.assign({ email: true, sms: !!t.sms }, settings.notifications[key] ?? {}) as { email: boolean; sms: boolean; subject?: string; body?: string };
+  const db = await getDb();
+  if (cfg.email && to.email) {
+    const subject = fill(cfg.subject || t.subject, vars), body = fill(cfg.body || t.body, vars);
+    const r = await sendEmail(to.email, subject, body, company.config.company.email);
+    await db.insert(schema.messages).values({ companyId: company.id, channel: 'email', template: key, to: to.email, subject, body, status: r.status, error: r.error ?? null, bookingId: bookingId ?? null });
+  }
+  if (cfg.sms && t.sms && to.phone && to.smsOptIn !== false) {
+    const body = fill(t.sms, vars);
+    const r = await sendSms(company, to.phone, body);
+    await db.insert(schema.messages).values({ companyId: company.id, channel: 'sms', template: key, to: to.phone, body, status: r.status, error: r.error ?? null, bookingId: bookingId ?? null });
+  }
+}
+
+/** Admin emails go to the owner and every active staff member. */
+export async function notifyAdmins(company: Company, key: string, vars: Record<string, string>, bookingId?: number) {
+  const db = await getDb();
+  const admins = (await db.select().from(schema.users).where(eq(schema.users.companyId, company.id)))
+    .filter((u) => (u.role === 'owner' || u.role === 'staff') && u.active);
+  for (const a of admins) await notify(company, key, { email: a.email }, vars, bookingId);
+}
+
+/** The common case: tell the customer, the provider and the admins about a booking event. */
+export async function notifyBooking(company: Company, b: Booking, events: { customer?: string; provider?: string; admin?: string }, extra: Record<string, string> = {}) {
+  const db = await getDb();
+  const [customer] = await db.select().from(schema.users).where(eq(schema.users.id, b.customerId));
+  const provider = b.providerId ? (await db.select().from(schema.users).where(eq(schema.users.id, b.providerId)))[0] : null;
+  const vars = { ...bookingVars(company, b, customer, provider), ...extra };
+  if (events.customer && customer && !b.flags.noCustomerEmails && customer.profile.emailOptIn !== false)
+    await notify(company, events.customer, { email: customer.email, phone: customer.phone, smsOptIn: customer.profile.smsOptIn }, vars, b.id);
+  if (events.provider && provider && !b.flags.noProviderEmails)
+    await notify(company, events.provider, { email: provider.email, phone: provider.phone }, vars, b.id);
+  if (events.admin) await notifyAdmins(company, events.admin, vars, b.id);
+}

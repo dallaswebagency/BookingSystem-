@@ -1,0 +1,296 @@
+import { pgTable, serial, integer, text, boolean, timestamp, jsonb, index, uniqueIndex } from 'drizzle-orm/pg-core';
+import type { CompanyConfig, Quote, Selection } from '@engine/types.ts';
+import type { CompanySettings } from '@/lib/settings';
+
+export type Role = 'owner' | 'staff' | 'customer' | 'provider';
+
+export const companies = pgTable('companies', {
+  id: serial('id').primaryKey(),
+  key: text('key').notNull().unique(), // public, sits in the embed code
+  name: text('name').notNull(),
+  config: jsonb('config').$type<CompanyConfig>().notNull(), // pricing + form, same shape as fixtures/sample-company.json
+  settings: jsonb('settings').$type<CompanySettings>().notNull(), // store options
+  allowedOrigins: jsonb('allowed_origins').$type<string[]>().notNull().default([]),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export interface Address { line1: string; unit?: string; city: string; postalCode: string }
+export interface WeeklyHours { [weekday: string]: { start: string; end: string } | null } // '0'..'6'
+export interface ProviderProfile {
+  serviceIds?: string[]; // empty or missing = all services
+  areaPrefixes?: string[]; // empty or missing = all areas
+  frequencyIds?: string[]; // empty or missing = all frequencies (e.g. untick recurring)
+  payType?: 'fixed' | 'percent' | 'hourly';
+  payRate?: number; // dollars, percent, or dollars per hour
+  category?: 'contractor' | 'employee';
+  priority?: number;
+  color?: string;
+  hours?: WeeklyHours;
+  daysOff?: { date: string; note?: string }[];
+  canGrabUnassigned?: boolean;
+}
+export interface CustomerProfile {
+  privateNote?: string;
+  smsOptIn?: boolean;
+  emailOptIn?: boolean;
+  stripeCustomerId?: string;
+  blockedFromBooking?: boolean;
+  tags?: string[];
+  referralCode?: string;
+  referredBy?: number;
+  deactivationRequested?: string;
+}
+
+export const users = pgTable('users', {
+  id: serial('id').primaryKey(),
+  companyId: integer('company_id').notNull().references(() => companies.id),
+  role: text('role').$type<Role>().notNull(),
+  email: text('email').notNull(),
+  passwordHash: text('password_hash'),
+  firstName: text('first_name').notNull().default(''),
+  lastName: text('last_name').notNull().default(''),
+  phone: text('phone').notNull().default(''),
+  address: jsonb('address').$type<Address | null>(),
+  active: boolean('active').notNull().default(true),
+  blocked: boolean('blocked').notNull().default(false),
+  note: text('note').notNull().default(''),
+  profile: jsonb('profile').$type<ProviderProfile & CustomerProfile>().notNull().default({}),
+  inviteToken: text('invite_token'),
+  inviteExpires: timestamp('invite_expires', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex('users_company_role_email').on(t.companyId, t.role, t.email)]);
+
+export const sessions = pgTable('sessions', {
+  id: text('id').primaryKey(), // random token, stored hashed would be nicer; sessions expire after 30 days
+  userId: integer('user_id').notNull().references(() => users.id),
+  impersonatorId: integer('impersonator_id'), // admin who used "log in as"
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+});
+
+export type BookingStatus = 'scheduled' | 'completed' | 'cancelled' | 'draft' | 'pending_payment';
+export type PaymentStatus = 'unpaid' | 'held' | 'charged' | 'declined' | 'void' | 'cash_paid' | 'refunded';
+export interface BookingFlags {
+  noCustomerEmails?: boolean; noProviderEmails?: boolean; noCancellationFee?: boolean;
+  alertBeforeCharge?: boolean; waitlist?: boolean; remindedAt?: string; adminReminder?: string;
+  couponCode?: string; couponCents?: number; dailyDiscountCents?: number; giftCardCode?: string; giftCardCents?: number; creditCents?: number; tipCents?: number;
+  quoteToken?: string; quoteSentAt?: string; checklistId?: string; providerBonusCents?: number; cardLinkSentAt?: string;
+}
+
+export const recurringSeries = pgTable('recurring_series', {
+  id: serial('id').primaryKey(),
+  companyId: integer('company_id').notNull().references(() => companies.id),
+  customerId: integer('customer_id').notNull().references(() => users.id),
+  providerId: integer('provider_id'),
+  frequencyId: text('frequency_id').notNull(),
+  intervalWeeks: integer('interval_weeks').notNull(),
+  windowId: text('window_id').notNull(),
+  active: boolean('active').notNull().default(true),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const bookings = pgTable('bookings', {
+  id: serial('id').primaryKey(),
+  companyId: integer('company_id').notNull().references(() => companies.id),
+  reference: text('reference').notNull().unique(),
+  customerId: integer('customer_id').notNull().references(() => users.id),
+  providerId: integer('provider_id').references(() => users.id),
+  seriesId: integer('series_id').references(() => recurringSeries.id),
+  status: text('status').$type<BookingStatus>().notNull(),
+  date: text('date').notNull(), // YYYY-MM-DD in the company's zone
+  windowId: text('window_id').notNull(),
+  durationMin: integer('duration_min').notNull(),
+  selection: jsonb('selection').$type<Selection>().notNull(),
+  quote: jsonb('quote').$type<Quote>().notNull(), // price at booking time; admin price changes never touch it
+  priceAdjustCents: integer('price_adjust_cents').notNull().default(0),
+  timeAdjustMin: integer('time_adjust_min').notNull().default(0),
+  adjustNote: text('adjust_note').notNull().default(''),
+  totalCents: integer('total_cents').notNull(),
+  providerPayCents: integer('provider_pay_cents'),
+  address: jsonb('address').$type<Address>().notNull(),
+  access: text('access').notNull().default('home'),
+  customerNote: text('customer_note').notNull().default(''),
+  privateNote: text('private_note').notNull().default(''),
+  providerNote: text('provider_note').notNull().default(''),
+  paymentMethod: text('payment_method').$type<'card' | 'cash'>().notNull().default('card'),
+  paymentStatus: text('payment_status').$type<PaymentStatus>().notNull().default('unpaid'),
+  stripePaymentMethod: text('stripe_payment_method'),
+  stripeHoldIntent: text('stripe_hold_intent'),
+  flags: jsonb('flags').$type<BookingFlags>().notNull().default({}),
+  cancelReason: text('cancel_reason'),
+  cancelFeeCents: integer('cancel_fee_cents').notNull().default(0),
+  cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+  startedAt: timestamp('started_at', { withTimezone: true }),
+  completedAt: timestamp('completed_at', { withTimezone: true }),
+  idempotencyKey: text('idempotency_key'),
+  source: jsonb('source').$type<{ channel: 'form' | 'admin' | 'customer' | 'recurring'; url?: string; referrer?: string; utm?: Record<string, string> }>().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index('bookings_company_date').on(t.companyId, t.date),
+  uniqueIndex('bookings_idem').on(t.companyId, t.idempotencyKey),
+]);
+
+export const charges = pgTable('charges', {
+  id: serial('id').primaryKey(),
+  companyId: integer('company_id').notNull().references(() => companies.id),
+  bookingId: integer('booking_id').notNull().references(() => bookings.id),
+  kind: text('kind').$type<'hold' | 'charge' | 'refund' | 'void' | 'cash' | 'release'>().notNull(),
+  amountCents: integer('amount_cents').notNull(),
+  status: text('status').$type<'succeeded' | 'failed'>().notNull(),
+  stripeId: text('stripe_id'),
+  error: text('error'),
+  byUserId: integer('by_user_id'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const reviews = pgTable('reviews', {
+  id: serial('id').primaryKey(),
+  companyId: integer('company_id').notNull().references(() => companies.id),
+  bookingId: integer('booking_id').notNull().references(() => bookings.id).unique(),
+  customerId: integer('customer_id').notNull(),
+  providerId: integer('provider_id'),
+  rating: integer('rating').notNull(),
+  comment: text('comment').notNull().default(''),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const activityLogs = pgTable('activity_logs', {
+  id: serial('id').primaryKey(),
+  companyId: integer('company_id').notNull(),
+  actorId: integer('actor_id'),
+  actorName: text('actor_name').notNull(),
+  action: text('action').notNull(),
+  entity: text('entity').notNull(),
+  entityId: integer('entity_id'),
+  details: jsonb('details').$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('logs_company').on(t.companyId, t.createdAt)]);
+
+export const messages = pgTable('messages', {
+  id: serial('id').primaryKey(),
+  companyId: integer('company_id').notNull(),
+  channel: text('channel').$type<'email' | 'sms'>().notNull(),
+  template: text('template').notNull(),
+  to: text('to').notNull(),
+  subject: text('subject').notNull().default(''),
+  body: text('body').notNull(),
+  status: text('status').$type<'sent' | 'logged' | 'failed'>().notNull(),
+  error: text('error'),
+  bookingId: integer('booking_id'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('messages_company').on(t.companyId, t.createdAt)]);
+
+// ---------- Growth modules ----------
+
+export type LeadKind = 'abandoned' | 'cancelled' | 'poor_rating' | 'one_time' | 'contact' | 'manual' | 'applicant';
+export interface LeadNote { at: string; by: string; text: string; step?: string }
+export const leads = pgTable('leads', {
+  id: serial('id').primaryKey(),
+  companyId: integer('company_id').notNull().references(() => companies.id),
+  kind: text('kind').$type<LeadKind>().notNull(),
+  stage: text('stage').notNull().default('new'), // funnel step id from settings.leads.funnels
+  status: text('status').$type<'open' | 'won' | 'lost'>().notNull().default('open'),
+  firstName: text('first_name').notNull().default(''),
+  lastName: text('last_name').notNull().default(''),
+  email: text('email').notNull().default(''),
+  phone: text('phone').notNull().default(''),
+  data: jsonb('data').$type<Record<string, unknown>>().notNull().default({}), // what they filled in, quote, step reached
+  customerId: integer('customer_id'),
+  bookingId: integer('booking_id'),
+  sessionKey: text('session_key'), // the form session, so one visitor is one lead
+  notes: jsonb('notes').$type<LeadNote[]>().notNull().default([]),
+  nextActionAt: timestamp('next_action_at', { withTimezone: true }),
+  followUps: jsonb('follow_ups').$type<string[]>().notNull().default([]), // automatic follow-ups already sent
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('leads_company').on(t.companyId, t.kind, t.status), uniqueIndex('leads_session').on(t.companyId, t.sessionKey)]);
+
+export const coupons = pgTable('coupons', {
+  id: serial('id').primaryKey(),
+  companyId: integer('company_id').notNull().references(() => companies.id),
+  code: text('code').notNull(),
+  type: text('type').$type<'flat' | 'percent'>().notNull(),
+  amount: integer('amount').notNull(), // cents for flat, basis points for percent
+  maxUses: integer('max_uses'),
+  uses: integer('uses').notNull().default(0),
+  oncePerCustomer: boolean('once_per_customer').notNull().default(true),
+  newCustomersOnly: boolean('new_customers_only').notNull().default(false),
+  recurringToo: boolean('recurring_too').notNull().default(false), // discount every visit, not just the first
+  validFrom: text('valid_from'),
+  validTo: text('valid_to'),
+  active: boolean('active').notNull().default(true),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex('coupons_code').on(t.companyId, t.code)]);
+
+export const giftCards = pgTable('gift_cards', {
+  id: serial('id').primaryKey(),
+  companyId: integer('company_id').notNull().references(() => companies.id),
+  code: text('code').notNull(),
+  initialCents: integer('initial_cents').notNull(),
+  balanceCents: integer('balance_cents').notNull(),
+  purchaserName: text('purchaser_name').notNull().default(''),
+  purchaserEmail: text('purchaser_email').notNull().default(''),
+  recipientName: text('recipient_name').notNull().default(''),
+  recipientEmail: text('recipient_email').notNull().default(''),
+  message: text('message').notNull().default(''),
+  paid: boolean('paid').notNull().default(false),
+  active: boolean('active').notNull().default(true),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex('gift_cards_code').on(t.companyId, t.code)]);
+
+/** Referral and goodwill credit. Balance = sum(amount) per customer. */
+export const credits = pgTable('credits', {
+  id: serial('id').primaryKey(),
+  companyId: integer('company_id').notNull().references(() => companies.id),
+  customerId: integer('customer_id').notNull().references(() => users.id),
+  amountCents: integer('amount_cents').notNull(),
+  reason: text('reason').notNull(),
+  bookingId: integer('booking_id'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export interface InvoiceItem { label: string; cents: number; bookingId?: number }
+export const invoices = pgTable('invoices', {
+  id: serial('id').primaryKey(),
+  companyId: integer('company_id').notNull().references(() => companies.id),
+  customerId: integer('customer_id').notNull().references(() => users.id),
+  number: text('number').notNull(),
+  token: text('token').notNull(),
+  items: jsonb('items').$type<InvoiceItem[]>().notNull(),
+  totalCents: integer('total_cents').notNull(),
+  status: text('status').$type<'draft' | 'sent' | 'paid' | 'void'>().notNull().default('draft'),
+  dueDate: text('due_date'),
+  note: text('note').notNull().default(''),
+  paidAt: timestamp('paid_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Checklist progress per job. The checklist templates live in settings. */
+export const jobChecklists = pgTable('job_checklists', {
+  id: serial('id').primaryKey(),
+  bookingId: integer('booking_id').notNull().references(() => bookings.id).unique(),
+  checklistId: text('checklist_id').notNull(),
+  done: jsonb('done').$type<Record<string, string>>().notNull().default({}), // item id -> ISO time ticked
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const jobMedia = pgTable('job_media', {
+  id: serial('id').primaryKey(),
+  companyId: integer('company_id').notNull(),
+  bookingId: integer('booking_id').notNull().references(() => bookings.id),
+  uploadedBy: integer('uploaded_by'),
+  file: text('file').notNull(), // path under data/uploads
+  mime: text('mime').notNull(),
+  caption: text('caption').notNull().default(''),
+  kind: text('kind').$type<'before' | 'after' | 'other'>().notNull().default('other'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type Lead = typeof leads.$inferSelect;
+export type Coupon = typeof coupons.$inferSelect;
+export type GiftCard = typeof giftCards.$inferSelect;
+export type Invoice = typeof invoices.$inferSelect;
+export type Company = typeof companies.$inferSelect;
+export type User = typeof users.$inferSelect;
+export type Booking = typeof bookings.$inferSelect;
+export type Charge = typeof charges.$inferSelect;
