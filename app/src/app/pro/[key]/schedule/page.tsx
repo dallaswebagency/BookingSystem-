@@ -29,9 +29,9 @@ export default async function ProSchedule({ params, searchParams }: { params: Pr
         <input type="hidden" name="key" value={key} />
         <fieldset disabled={!canEdit} className="space-y-2">
           {WEEKDAYS.map((name, d) => { const h = p.hours ? p.hours[String(d)] : { start: '08:00', end: '17:00' }; return (
-            <div key={d} className="flex flex-wrap items-center gap-3">
-              <label className="flex w-32 items-center gap-2"><input type="checkbox" name={`on${d}`} defaultChecked={!!h} /> {name}</label>
-              <input type="time" name={`start${d}`} defaultValue={h?.start ?? '08:00'} className="input w-32" /><span className="text-muted">to</span><input type="time" name={`end${d}`} defaultValue={h?.end ?? '17:00'} className="input w-32" />
+            <div key={d} className="grid grid-cols-[1fr_auto_1fr] items-center gap-x-2 gap-y-1 border-b border-line pb-2 last:border-0 sm:flex sm:flex-wrap sm:gap-3 sm:border-0 sm:pb-0">
+              <label className="col-span-3 flex items-center gap-2 font-medium sm:w-32 sm:font-normal"><input type="checkbox" name={`on${d}`} defaultChecked={!!h} /> {name}</label>
+              <input type="time" name={`start${d}`} defaultValue={h?.start ?? '08:00'} className="input sm:w-32" /><span className="text-muted">to</span><input type="time" name={`end${d}`} defaultValue={h?.end ?? '17:00'} className="input sm:w-32" />
             </div>); })}
           <label className="block pt-2"><span className="label">Days off (one per line, like 2026-12-24 family day)</span><textarea name="daysOff" rows={4} defaultValue={(p.daysOff ?? []).map((x) => `${x.date}${x.note ? ` ${x.note}` : ''}`).join('\n')} className="input font-mono text-[13px]" /></label>
         </fieldset>

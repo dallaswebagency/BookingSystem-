@@ -4,6 +4,8 @@ import { requireAdmin, fullName } from '@/lib/auth';
 import { unassignedCount } from '@/lib/bookings';
 import { openLeadCount } from '@/lib/queries';
 import { NavLink } from '@/components/NavLink';
+import { TabBar, SheetGroup, SheetLink, InstallApp, TableLabels } from '@/components/AppShell';
+import { Icon } from '@/components/Icon';
 import { unreadTexts } from '@/lib/inbox';
 import { listLocations, adminLocationId } from '@/lib/locations';
 import { switchLocationAction } from './feature-actions';
@@ -46,7 +48,17 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         </Suspense>
       </aside>
       <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-line bg-white/90 px-4 backdrop-blur lg:px-8">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-line bg-white/95 px-4 backdrop-blur lg:hidden">
+          <Link href="/admin" className="min-w-0 leading-tight">
+            <span className="block truncate text-[16px] font-bold text-brand-700">{company.name}</span>
+            {locId && <span className="block truncate text-[11.5px] text-muted">{locations.find((l) => l.id === locId)?.name}</span>}
+          </Link>
+          <div className="flex items-center gap-1">
+            <Link href="/admin/search" className="grid size-10 place-items-center rounded-full text-ink active:bg-canvas" aria-label="Search"><Icon name="search" className="size-[22px]" /></Link>
+            <Link href="/admin/leads" className="relative grid size-10 place-items-center rounded-full text-ink active:bg-canvas" aria-label="Leads"><Icon name="bell" className="size-[22px]" />{!!openLeads && <span className="absolute right-1.5 top-1.5 size-2.5 rounded-full bg-pink-600 ring-2 ring-white" />}</Link>
+          </div>
+        </header>
+        <header className="sticky top-0 z-20 hidden h-14 items-center justify-between gap-3 border-b border-line bg-white/90 px-4 backdrop-blur lg:flex lg:px-8">
           <form action="/admin/search" className="max-w-md flex-1">
             <input name="q" className="input" placeholder="Search customers, bookings, phone, address" />
           </form>
@@ -54,19 +66,65 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             {locations.length > 0 && (user.locationId
               ? <span className="pill bg-brand-50 text-brand-700">{locations.find((l) => l.id === user.locationId)?.name ?? 'Your location'}</span>
               : <form action={switchLocationAction} className="flex items-center gap-1"><select name="loc" defaultValue={locId ?? ''} className="input w-auto py-1.5 text-[13.5px]"><option value="">All locations</option>{locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select><button className="btn-ghost btn-sm">Go</button></form>)}
-            <Link href="/admin/bookings/new" className="btn-primary btn-sm lg:hidden">Add booking</Link>
-            <a href={`/book/${company.key}`} target="_blank" className="btn-ghost btn-sm hidden sm:inline-flex">Booking form</a>
-            <span className="hidden text-right text-[13px] leading-tight sm:block"><b>{fullName(user)}</b><br /><span className="text-muted">{company.name}</span></span>
+            <a href={`/book/${company.key}`} target="_blank" className="btn-ghost btn-sm">Booking form</a>
+            <span className="text-right text-[13px] leading-tight"><b>{fullName(user)}</b><br /><span className="text-muted">{company.name}</span></span>
             <form action={logoutAction}><input type="hidden" name="area" value="admin" /><button className="btn-ghost btn-sm">Log out</button></form>
           </div>
         </header>
-        <nav className="flex gap-1 overflow-x-auto border-b border-line bg-white px-3 py-2 lg:hidden">
-          {[['/admin', 'Dashboard'], ['/admin/bookings?folder=upcoming', 'Bookings'], ['/admin/charges', 'Charges'], ['/admin/inbox', unread ? `Inbox (${unread})` : 'Inbox'], ['/admin/leads', 'Leads'], ['/admin/customers', 'Customers'], ['/admin/providers', 'Providers'], ['/admin/marketing', 'Marketing'], ['/admin/reports', 'Reports'], ['/admin/settings', 'Settings']].map(([h, l]) => (
-            <Link key={h} href={h} className="rounded-md px-2.5 py-1.5 text-[13px] hover:bg-canvas">{l}</Link>
-          ))}
-        </nav>
-        <main className="px-4 py-6 lg:px-8">{children}</main>
+        <main className="px-4 pb-[calc(96px+env(safe-area-inset-bottom))] pt-4 lg:px-8 lg:py-6">{children}</main>
       </div>
+      <Suspense>
+        <TableLabels />
+        <TabBar
+          tabs={[
+            { href: '/admin', label: 'Home', icon: 'home', exact: true },
+            { href: '/admin/bookings?folder=upcoming', label: 'Jobs', icon: 'calendar', badge: unassigned, match: ['/admin/bookings', '/admin/charges', '/admin/invoices'] },
+            { href: '/admin/inbox', label: 'Inbox', icon: 'chat', badge: unread },
+            { href: '/admin/customers', label: 'Customers', icon: 'users', match: ['/admin/customers', '/admin/providers', '/admin/leads'] },
+          ]}
+          action={{ href: '/admin/bookings/new', label: 'Add booking' }}
+          more={<>
+            <div className="mx-3 mb-3 flex items-center gap-3 rounded-2xl border border-line bg-white px-4 py-3">
+              <span className="grid size-11 place-items-center rounded-full bg-brand-600 text-[15px] font-semibold text-white">{(user.firstName?.[0] ?? '') + (user.lastName?.[0] ?? '')}</span>
+              <span className="min-w-0 flex-1 leading-tight"><b className="block truncate">{fullName(user)}</b><span className="block truncate text-[13px] text-muted">{company.name}</span></span>
+              <form action={logoutAction}><input type="hidden" name="area" value="admin" /><button className="btn-ghost btn-sm"><Icon name="logout" className="size-4" />Log out</button></form>
+            </div>
+            {locations.length > 0 && !user.locationId && (
+              <form action={switchLocationAction} className="mx-3 mb-3 flex items-center gap-2 rounded-2xl border border-line bg-white px-4 py-3">
+                <Icon name="pin" className="size-5 text-brand-700" />
+                <select name="loc" defaultValue={locId ?? ''} className="input flex-1"><option value="">All locations</option>{locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>
+                <button className="btn-primary btn-sm">Switch</button>
+              </form>
+            )}
+            <div className="mx-3 mb-3 overflow-hidden rounded-2xl border border-line bg-white empty:hidden"><InstallApp scope="/admin/" /></div>
+            <SheetGroup title="Bookings">
+              <SheetLink href="/admin/bookings?folder=today" icon="clock" label="Today" />
+              <SheetLink href="/admin/bookings?folder=upcoming" icon="calendar" label="Upcoming" />
+              <SheetLink href="/admin/bookings?folder=unassigned" icon="flag" label="Unassigned" badge={unassigned} />
+              <SheetLink href="/admin/bookings?folder=history" icon="history" label="Job history" />
+              <SheetLink href="/admin/bookings?folder=cancelled" icon="ban" label="Cancellations" />
+              <SheetLink href="/admin/bookings?folder=drafts" icon="draft" label="Drafts" />
+              <SheetLink href="/admin/charges" icon="card" label="Booking charges" />
+              <SheetLink href="/admin/invoices" icon="file" label="Invoices" />
+            </SheetGroup>
+            <SheetGroup title="People">
+              <SheetLink href="/admin/leads" icon="bell" label="Leads" badge={openLeads} />
+              <SheetLink href="/admin/customers" icon="users" label="Customers" />
+              <SheetLink href="/admin/providers" icon="briefcase" label="Providers" />
+              <SheetLink href="/admin/leads?kind=applicant" icon="user" label="Hiring" />
+            </SheetGroup>
+            <SheetGroup title="Business">
+              <SheetLink href="/admin/marketing" icon="megaphone" label="Marketing" />
+              <SheetLink href="/admin/reports" icon="chart" label="Reports" />
+              <SheetLink href="/admin/reviews" icon="star" label="Ratings" />
+              <SheetLink href="/admin/logs" icon="list" label="Logs" />
+              <SheetLink href="/admin/settings" icon="settings" label="Settings" />
+              <SheetLink href={`/book/${company.key}`} icon="globe" label="Open booking form" external />
+            </SheetGroup>
+          </>}
+          moreBadge={openLeads}
+        />
+      </Suspense>
     </div>
   );
 }

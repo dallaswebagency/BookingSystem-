@@ -47,7 +47,7 @@ export default async function SettingsSection({ params, searchParams }: { params
   const appUrl = (process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '');
   const freqOpts = c.frequencies.map((f) => ({ value: f.id, label: f.label }));
   const svcOpts = c.services.map((x) => ({ value: x.id, label: x.name }));
-  const Save = ({ label = 'Save changes' }: { label?: string }) => <div className="sticky bottom-0 -mx-1 bg-canvas/90 px-1 py-3 backdrop-blur"><button className="btn-primary">{label}</button></div>;
+  const Save = ({ label = 'Save changes' }: { label?: string }) => <div className="sticky bottom-[calc(64px+env(safe-area-inset-bottom))] -mx-1 bg-canvas/90 px-1 py-3 backdrop-blur lg:bottom-0"><button className="btn-primary max-lg:w-full">{label}</button></div>;
 
   let title = '', sub = '', body: React.ReactNode = null;
 

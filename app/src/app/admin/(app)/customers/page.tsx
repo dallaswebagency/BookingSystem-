@@ -38,8 +38,8 @@ export default async function Customers({ searchParams }: { searchParams: SP }) 
       </>} />
       <Tabs items={tabs} current={tab} />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <form className="flex gap-2"><input type="hidden" name="tab" value={tab} /><input name="q" defaultValue={q} className="input w-80" placeholder="Name, email or phone" /><button className="btn-ghost">Search</button></form>
-        <form action={importCustomersAction} className="flex items-center gap-2"><input type="file" name="file" accept=".csv" className="text-[13px]" /><button className="btn-ghost btn-sm">Import CSV</button></form>
+        <form className="flex w-full gap-2 sm:w-auto"><input type="hidden" name="tab" value={tab} /><input name="q" defaultValue={q} className="input sm:w-80" placeholder="Name, email or phone" /><button className="btn-ghost">Search</button></form>
+        <form action={importCustomersAction} className="hidden items-center gap-2 sm:flex"><input type="file" name="file" accept=".csv" className="text-[13px]" /><button className="btn-ghost btn-sm">Import CSV</button></form>
       </div>
       <div className="card overflow-x-auto">
         {rows.length === 0 ? <Empty>No customers here.</Empty> : (

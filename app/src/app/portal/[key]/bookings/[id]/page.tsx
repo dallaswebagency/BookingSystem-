@@ -36,7 +36,7 @@ export default async function PortalBooking({ params, searchParams }: { params: 
   const H = ({ k, id: hid }: { k: string; id?: string }) => <input type="hidden" name={k} value={hid} />;
 
   return (
-    <PublicShell company={company} nav={portalNav(key, 'home')} right={<PortalRight k={key} name={user.firstName} impersonating={!!impersonatorId} />}>
+    <PublicShell company={company} install={`/portal/${key}`} nav={portalNav(key, 'home')} right={<PortalRight k={key} name={user.firstName} impersonating={!!impersonatorId} />}>
       <Flash msg={one(sp.msg) || undefined} error={one(sp.error) || undefined} />
       {one(sp.copy) && settings.general.googleReviewUrl && review && <CopyReview text={review.comment} url={settings.general.googleReviewUrl} company={c.company.name} />}
       <Link href={`/portal/${key}`} className="text-muted hover:underline">← All bookings</Link>

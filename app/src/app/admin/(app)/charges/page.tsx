@@ -78,9 +78,9 @@ export default async function Charges({ searchParams }: { searchParams: SP }) {
                 <td><PaymentPill status={bk.paymentStatus} /></td>
                 <td className="text-right font-medium">{fmt(due)}</td>
                 <td className="whitespace-nowrap text-right">
-                  <button formAction={chargeAction} name="id" value={bk.id} className="btn-ghost btn-sm">Charge</button>{' '}
-                  <button formAction={async (fd: FormData) => { 'use server'; fd.set('manual', '1'); await chargeAction(fd); }} name="id" value={bk.id} className="btn-ghost btn-sm">Paid</button>{' '}
-                  <button formAction={voidAction} name="id" value={bk.id} className="btn-ghost btn-sm">Void</button>
+                  <button formAction={async (fd: FormData) => { 'use server'; fd.set('id', String(bk.id)); await chargeAction(fd); }} className="btn-ghost btn-sm">Charge</button>{' '}
+                  <button formAction={async (fd: FormData) => { 'use server'; fd.set('id', String(bk.id)); fd.set('manual', '1'); await chargeAction(fd); }} className="btn-ghost btn-sm">Paid</button>{' '}
+                  <button formAction={async (fd: FormData) => { 'use server'; fd.set('id', String(bk.id)); await voidAction(fd); }} className="btn-ghost btn-sm">Void</button>
                 </td>
               </tr>
             );

@@ -10,6 +10,6 @@ export async function generateMetadata({ params }: { params: Promise<{ key: stri
     icons: { apple: '/icons/apple-touch-icon.png' },
   };
 }
-export const viewport: Viewport = { themeColor: '#0f766e' };
+export const viewport: Viewport = { themeColor: '#ffffff', viewportFit: 'cover' };
 
 export default function ProLayout({ children }: { children: React.ReactNode }) { return children; }

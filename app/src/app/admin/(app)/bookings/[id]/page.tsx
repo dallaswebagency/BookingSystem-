@@ -67,8 +67,8 @@ export default async function BookingDetail({ params, searchParams }: { params: 
       />
 
       <div className="grid gap-5 xl:grid-cols-[1fr_380px]">
-        <div className="space-y-5">
-          <section className="card p-5">
+        <div className="space-y-5 max-xl:contents max-xl:space-y-0">
+          <section className="card p-5 max-xl:order-1">
             <h2 className="mb-3 text-[16px] font-semibold">Job</h2>
             <dl className="grid gap-x-8 sm:grid-cols-2">
               <div>
@@ -93,7 +93,7 @@ export default async function BookingDetail({ params, searchParams }: { params: 
           </section>
 
           {open && (
-            <section className="card p-5">
+            <section className="card p-5 max-xl:order-2">
               <h2 className="mb-1 text-[16px] font-semibold">Provider</h2>
               <p className="mb-3 text-muted">Available providers are listed first. You can still pick someone marked busy.</p>
               <form action={assignAction} className="flex flex-wrap items-end gap-2">
@@ -109,7 +109,7 @@ export default async function BookingDetail({ params, searchParams }: { params: 
             </section>
           )}
 
-          <section className="card p-5">
+          <section className="card p-5 max-xl:order-6">
             <h2 className="mb-3 text-[16px] font-semibold">Notes</h2>
             <form action={notesAction} className="grid gap-3 sm:grid-cols-2">
               <input type="hidden" name="id" value={b.id} />
@@ -120,7 +120,7 @@ export default async function BookingDetail({ params, searchParams }: { params: 
           </section>
 
           {(checklist || media.length > 0) && (
-            <section className="card p-5">
+            <section className="card p-5 max-xl:order-7">
               {checklist && <>
                 <h2 className="mb-2 text-[16px] font-semibold">Checklist: {checklist.name} ({Object.keys(progress!.done).length}/{checklist.items.length})</h2>
                 <ul className="mb-4 space-y-1">{checklist.items.map((it) => <li key={it.id} className={progress!.done[it.id] ? '' : 'text-muted'}>{progress!.done[it.id] ? '✓' : '○'} {it.label}{progress!.done[it.id] && <span className="ml-2 text-[12px] text-muted">{new Date(progress!.done[it.id]).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>}</li>)}</ul>
@@ -133,14 +133,14 @@ export default async function BookingDetail({ params, searchParams }: { params: 
           )}
 
           {review[0] && (
-            <section className="card p-5">
+            <section className="card p-5 max-xl:order-8">
               <h2 className="mb-2 text-[16px] font-semibold">Rating</h2>
               <div className="text-[18px] text-amber-500">{'★'.repeat(review[0].rating)}<span className="text-zinc-300">{'★'.repeat(5 - review[0].rating)}</span></div>
               {review[0].comment && <p className="mt-1">{review[0].comment}</p>}
             </section>
           )}
 
-          <section className="card p-5">
+          <section className="card p-5 max-xl:order-9">
             <h2 className="mb-3 text-[16px] font-semibold">Booking log</h2>
             {logs.length === 0 ? <p className="text-muted">Nothing yet.</p> : (
               <ul className="space-y-2">
@@ -168,8 +168,8 @@ export default async function BookingDetail({ params, searchParams }: { params: 
           </section>
         </div>
 
-        <div className="space-y-5">
-          <section className="card p-5">
+        <div className="space-y-5 max-xl:contents max-xl:space-y-0">
+          <section className="card p-5 max-xl:order-3">
             <div className="flex items-center gap-3">
               <Avatar name={fullName(c)} />
               <div className="min-w-0">
@@ -188,7 +188,7 @@ export default async function BookingDetail({ params, searchParams }: { params: 
             </div>
           </section>
 
-          <section className="card p-5">
+          <section className="card p-5 max-xl:order-4">
             <h2 className="mb-3 text-[16px] font-semibold">Price</h2>
             <dl>
               {b.quote.lines.map((l, i) => <Row key={i} k={l.label} v={<span className={l.cents < 0 ? 'text-emerald-700' : ''}>{fmt(l.cents)}</span>} />)}
@@ -209,7 +209,7 @@ export default async function BookingDetail({ params, searchParams }: { params: 
             </dl>
           </section>
 
-          <section className="card p-5">
+          <section className="card p-5 max-xl:order-5">
             <h2 className="mb-3 text-[16px] font-semibold">Payment</h2>
             <dl>
               <Row k="Method" v={b.paymentMethod === 'cash' ? settings.general.cashLabel : b.stripePaymentMethod ? 'Card on file' : 'Card (none saved yet)'} />
@@ -237,7 +237,7 @@ export default async function BookingDetail({ params, searchParams }: { params: 
           </section>
 
           {open && (
-            <section className="card p-5">
+            <section className="card p-5 max-xl:order-10">
               <h2 className="mb-1 text-[16px] font-semibold">Cancel booking</h2>
               <p className="mb-3 text-muted">{fee ? `Policy fee if cancelled now: ${fmt(fee)}.` : 'No cancellation fee applies right now.'}</p>
               <form action={cancelAction} className="space-y-2">

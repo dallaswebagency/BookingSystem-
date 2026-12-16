@@ -39,7 +39,7 @@ export default async function Portal({ params, searchParams }: { params: Promise
   };
 
   return (
-    <PublicShell company={company} nav={portalNav(key, 'home')} right={<PortalRight k={key} name={user.firstName} impersonating={!!impersonatorId} />}>
+    <PublicShell company={company} install={`/portal/${key}`} nav={portalNav(key, 'home')} right={<PortalRight k={key} name={user.firstName} impersonating={!!impersonatorId} />}>
       <Flash msg={one(sp.msg) || undefined} error={one(sp.error) || undefined} />
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-[22px] font-semibold">Hi {user.firstName}</h1>

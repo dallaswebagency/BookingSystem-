@@ -67,9 +67,9 @@ export default async function Reports({ searchParams }: { searchParams: SP }) {
     <>
       <PageHeader title="Reports" sub={`${from} to ${to}. Revenue counts completed jobs by job date.`} />
       <form className="mb-5 flex flex-wrap items-end gap-2">
-        {[['', 'This month'], ['7', 'Last 7 days'], ['90', 'Last 90 days'], ['year', 'This year']].map(([v, l]) => <a key={v} href={`/admin/reports${v ? `?p=${v}` : ''}`} className={`btn-ghost btn-sm ${preset === v && !one(sp.from) ? 'border-brand-500' : ''}`}>{l}</a>)}
-        <label><span className="label">From</span><input type="date" name="from" defaultValue={from} className="input" /></label>
-        <label><span className="label">To</span><input type="date" name="to" defaultValue={to} className="input" /></label><button className="btn-ghost">Show</button>
+        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 max-sm:w-[calc(100%+2rem)] sm:mx-0 sm:px-0 sm:pb-0">{[['', 'This month'], ['7', 'Last 7 days'], ['90', 'Last 90 days'], ['year', 'This year']].map(([v, l]) => <a key={v} href={`/admin/reports${v ? `?p=${v}` : ''}`} className={`btn-ghost btn-sm ${preset === v && !one(sp.from) ? 'border-brand-500! bg-brand-50 text-brand-700' : ''}`}>{l}</a>)}</div>
+        <label className="max-sm:min-w-0 max-sm:flex-1"><span className="label">From</span><input type="date" name="from" defaultValue={from} className="input" /></label>
+        <label className="max-sm:min-w-0 max-sm:flex-1"><span className="label">To</span><input type="date" name="to" defaultValue={to} className="input" /></label><button className="btn-ghost">Show</button>
       </form>
       <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-6">
         <Stat label="Revenue (completed)" value={fmt(revenue)} /><Stat label="Jobs completed" value={jobs} /><Stat label="Average job" value={fmt(jobs ? Math.round(revenue / jobs) : 0)} />

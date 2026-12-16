@@ -24,7 +24,7 @@ export default async function Profile({ params, searchParams }: { params: Promis
   const share = `${appUrl}/book/${key}?ref=${referralCodeFor(user)}`;
   const member = await activeMembership(company.id, user.id);
   return (
-    <PublicShell company={company} nav={portalNav(key, 'profile')} right={<PortalRight k={key} name={user.firstName} impersonating={!!impersonatorId} />}>
+    <PublicShell company={company} install={`/portal/${key}`} nav={portalNav(key, 'profile')} right={<PortalRight k={key} name={user.firstName} impersonating={!!impersonatorId} />}>
       <Flash msg={one(sp.msg) || undefined} />
       <h1 className="mb-5 text-[22px] font-semibold">Profile & credit</h1>
       <div className="grid gap-5 md:grid-cols-[1fr_320px]">

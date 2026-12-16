@@ -43,7 +43,7 @@ export default async function Thread({ params, searchParams }: { params: Promise
           </div>
         ))}
       </div>
-      <form action={replyTextAction} className="card sticky bottom-3 mt-3 space-y-2 p-3">
+      <form action={replyTextAction} className="card sticky bottom-[calc(76px+env(safe-area-inset-bottom))] mt-3 space-y-2 p-3 shadow-lg lg:bottom-3 lg:shadow-none">
         <input type="hidden" name="peer" value={peer} />
         <div className="flex flex-wrap gap-1.5">{quick.map((q) => <button key={q} type="submit" name="body" value={q} className="rounded-full border border-line px-3 py-1 text-[13px] hover:bg-canvas">{q}</button>)}</div>
         <div className="flex gap-2"><textarea name="body" rows={2} className="input flex-1" placeholder="Type a reply" /><button className="btn-primary self-end">Send</button></div>

@@ -1,9 +1,9 @@
 import { logoutAction } from '@/app/account-actions';
 
 export const portalNav = (key: string, on: string) => [
-  { href: `/portal/${key}`, label: 'My bookings', on: on === 'home' },
-  { href: `/book/${key}`, label: 'Book a clean', on: false },
-  { href: `/portal/${key}/profile`, label: 'Profile & credit', on: on === 'profile' },
+  { href: `/portal/${key}`, label: 'My bookings', short: 'Bookings', on: on === 'home', icon: 'calendar' as const },
+  { href: `/book/${key}`, label: 'Book a clean', on: false, icon: 'plus' as const },
+  { href: `/portal/${key}/profile`, label: 'Profile & credit', short: 'Profile', on: on === 'profile', icon: 'user' as const },
 ];
 
 export function PortalRight({ k, name, impersonating }: { k: string; name: string; impersonating: boolean }) {

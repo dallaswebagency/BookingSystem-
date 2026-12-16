@@ -2,10 +2,10 @@ import { logoutAction } from '@/app/account-actions';
 import { ProApp } from '@/components/ProApp';
 
 export const proNav = (key: string, on: string, showOpen: boolean) => [
-  { href: `/pro/${key}`, label: 'My jobs', on: on === 'jobs' },
-  ...(showOpen ? [{ href: `/pro/${key}/open`, label: 'Open jobs', on: on === 'open' }] : []),
-  { href: `/pro/${key}/schedule`, label: 'My hours', on: on === 'schedule' },
-  { href: `/pro/${key}/earnings`, label: 'Earnings & reviews', on: on === 'earnings' },
+  { href: `/pro/${key}`, label: 'My jobs', on: on === 'jobs', icon: 'calendar' as const },
+  ...(showOpen ? [{ href: `/pro/${key}/open`, label: 'Open jobs', on: on === 'open', icon: 'briefcase' as const }] : []),
+  { href: `/pro/${key}/schedule`, label: 'My hours', on: on === 'schedule', icon: 'clock' as const },
+  { href: `/pro/${key}/earnings`, label: 'Earnings & reviews', short: 'Earnings', on: on === 'earnings', icon: 'dollar' as const },
 ];
 
 export function ProRight({ k, name, impersonating }: { k: string; name: string; impersonating: boolean }) {

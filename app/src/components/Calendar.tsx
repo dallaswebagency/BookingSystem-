@@ -75,10 +75,19 @@ export function Calendar({ company, view, date, today, rows, providers, base, se
               const inMonth = d.slice(0, 7) === date.slice(0, 7);
               const items = byDate.get(d) ?? [];
               return (
-                <div key={d} className={`min-h-[104px] border-b border-r border-line p-1.5 ${inMonth ? '' : 'bg-canvas/50'} ${d === today ? 'bg-brand-50' : ''}`}>
+                <div key={d} className={`relative min-h-[60px] border-b border-r border-line p-1.5 sm:min-h-[104px] ${inMonth ? '' : 'bg-canvas/50'} ${d === today ? 'bg-brand-50' : ''}`}>
                   <Link href={q('day', d)} className={`mb-1 inline-block rounded px-1 text-[12px] ${d === today ? 'bg-brand-600 font-semibold text-white' : inMonth ? 'text-ink' : 'text-muted'}`}>{Number(d.slice(8))}</Link>
-                  {items.slice(0, 4).map((r) => <Chip key={r.b.id} row={r} company={company} />)}
-                  {items.length > 4 && <Link href={q('day', d)} className="text-[12px] text-brand-700">+{items.length - 4} more</Link>}
+                  <div className="hidden sm:block">
+                    {items.slice(0, 4).map((r) => <Chip key={r.b.id} row={r} company={company} />)}
+                    {items.length > 4 && <Link href={q('day', d)} className="text-[12px] text-brand-700">+{items.length - 4} more</Link>}
+                  </div>
+                  {/* Phone: coloured dots, tap the day to see its jobs. */}
+                  <Link href={q('day', d)} className="absolute inset-0 sm:hidden" aria-label={`${items.length} jobs on ${d}`}>
+                    {items.length > 0 && <span className="absolute inset-x-1 bottom-1.5 flex flex-wrap items-center justify-center gap-0.5">
+                      {items.slice(0, 3).map((r) => <span key={r.b.id} className="size-1.5 rounded-full" style={{ background: providerColor(r.p) }} />)}
+                      {items.length > 3 && <span className="text-[10px] font-semibold leading-none text-muted">+{items.length - 3}</span>}
+                    </span>}
+                  </Link>
                 </div>
               );
             })}

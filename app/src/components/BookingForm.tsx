@@ -271,7 +271,7 @@ export function BookingForm({ config, today, init, acceptCard, acceptCash, cashL
         </Section>
       </div>
 
-      <aside className="space-y-4 xl:sticky xl:top-20 xl:h-fit">
+      <aside id="booking-summary" className="scroll-mt-20 space-y-4 xl:sticky xl:top-20 xl:h-fit">
         <section className="card p-5">
           <h2 className="mb-3 text-[16px] font-semibold">Summary</h2>
           {q.quote ? (
@@ -304,6 +304,14 @@ export function BookingForm({ config, today, init, acceptCard, acceptCash, cashL
           {(!editing || init.isDraft) && <button type="button" className="btn-ghost w-full" disabled={pending} onClick={() => submit('draft')}>Save as draft</button>}
         </section>
       </aside>
+      {/* Phones and tablets: the total stays in view at the bottom while you fill in the form. */}
+      <div className="h-16 xl:hidden" />
+      <div className="fixed inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom))] z-30 border-t border-line bg-white/95 px-4 py-2.5 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] backdrop-blur lg:bottom-0 lg:left-60 xl:hidden">
+        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3">
+          <div className="leading-tight">{q.quote ? <><div className="text-[12px] text-muted">Total{q.quote.recurring ? ', first visit' : ''}</div><div className="text-[18px] font-semibold">{money(config, q.quote.totalCents + Math.round(adj.price * 100))}</div></> : <div className="text-[13px] text-muted">{q.error}</div>}</div>
+          <button type="button" className="btn-primary" onClick={() => document.getElementById('booking-summary')?.scrollIntoView({ behavior: 'smooth' })}>Review and save</button>
+        </div>
+      </div>
     </div>
   );
 }

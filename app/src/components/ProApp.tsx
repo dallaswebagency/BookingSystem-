@@ -65,7 +65,7 @@ export function ProApp({ k }: { k: string }) {
     } catch { setPush('off'); setNote('Could not turn on alerts. On iPhone, add this app to your Home Screen first.'); }
   }
 
-  const bar = 'fixed inset-x-0 bottom-0 z-40 flex flex-wrap items-center justify-center gap-2 px-3 py-2 text-[13.5px]';
+  const bar = 'fixed inset-x-0 bottom-[var(--cb-tabbar,0px)] z-40 flex flex-wrap items-center justify-center gap-2 px-3 py-2 text-[13.5px]';
   return (
     <>
       {!online && <div className={`${bar} bg-slate-900 text-white`}>You&apos;re offline. Saved jobs still open, and taps are sent when you&apos;re back online.{queued ? ` (${queued} waiting)` : ''}</div>}
