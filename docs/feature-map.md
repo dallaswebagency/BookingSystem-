@@ -4,6 +4,12 @@ Taken from the 42-minute BookingKoala demo and a read-only walk through a live B
 
 Status: **R1** = built in round 1 (core), **R2** = next round (money makers), **R3** = later, **Skip** = not planned.
 
+## Build status (16 Dec 2026)
+
+Built and tested end to end: everything marked R1 and R2 below, plus these R3 items: checklists with live progress, job photos, hiring funnel with one-click "hire as provider", email/SMS campaigns, staff members. Also built: quotes the customer books with one click, invoices, gift card sales page, waiting list, daily discounts, tips, referral links, contact form, public reviews page, "running late" message, provider open-jobs board, CSV import and export, reports.
+
+Not built yet (still R3): map view on the calendar, teams (two providers as one crew), automatic provider payouts (Stripe Connect), translation, Google Calendar sync, per-location spot limits, provider pairing and split job length, customer picking a specific provider. Skip as planned: website builder, blog, powered-by badges.
+
 ## Admin navigation
 
 | BookingKoala area | What it does | CleanBook |

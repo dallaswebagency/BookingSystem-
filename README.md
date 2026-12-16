@@ -13,7 +13,27 @@ Instant-price booking for cleaning companies: one hosted booking engine, one emb
 | `react/` | `@cleanbook/react` component for Next.js and React. | Done |
 | `docs/api.md` | API contract between the form and the server. | Done |
 | `docs/install.md` | How to add the form to WordPress, PHP, Laravel, Next.js, Wix, Webflow. | Done |
-| `app/` | Laravel backend: API, admin dashboard, Stripe, emails, recurring visits. | Next. Needs packagist.org reachable from the build machine. |
+| `app/` | The full system (Next.js + Postgres): booking API, admin dashboard, customer portal, provider app, payments, leads, marketing, reports. | Done |
+
+## Running the app
+
+```bash
+cd widget && npm install && npm run build   # the form script the app serves
+cd ../app && npm install
+cp .env.example .env.local                  # APP_URL, CRON_SECRET, optional DATABASE_URL and SMTP_URL
+npm run dev                                 # http://localhost:3000
+curl localhost:3000/api/dev/seed            # demo company: demo@cleanbook.test / demo12345, provider maria@cleanbook.test / demo12345
+```
+
+No database setup is needed to try it: without `DATABASE_URL` it uses an embedded Postgres in `app/data`. Use real Postgres in production and call `/api/cron` every 15 minutes (reminders, card holds, recurring visits, lead follow-ups).
+
+| Area | URL |
+| --- | --- |
+| Admin dashboard | `/admin` |
+| Hosted booking page | `/book/{company}` (same form as the embed code) |
+| Customer portal | `/portal/{company}` |
+| Provider app | `/pro/{company}` |
+| Gift cards, contact form, job applications, reviews | `/gift/{company}`, `/contact/{company}`, `/apply/{company}`, `/reviews/{company}` |
 
 ## Booking flow
 
