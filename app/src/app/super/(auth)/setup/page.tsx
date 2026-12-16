@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation';
+import { AuthHeading } from '@/components/AuthSplit';
 import { AuthForm } from '@/app/admin/(auth)/AuthForm';
 import { superSetupAction } from '../../auth-actions';
 import { superCount } from '@/lib/super';
@@ -10,7 +11,7 @@ export default async function SuperSetup() {
   if ((await superCount()) > 0) redirect('/super/login');
   return (
     <>
-      <h1 className="text-xl font-semibold">Create the super admin</h1>
+      <AuthHeading eyebrow="Platform admin" title="Create the super admin" />
       <p className="mb-4 mt-1 text-muted">This works once. The setup key is the CRON_SECRET value in your Vercel project&apos;s environment variables.</p>
       <AuthForm action={superSetupAction} submit="Create and log in">
         <label className="block"><span className="label">Your name</span><input className="input" name="name" autoComplete="name" /></label>

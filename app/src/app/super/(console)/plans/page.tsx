@@ -16,7 +16,7 @@ export default async function Plans({ searchParams }: { searchParams: SP }) {
   return (
     <>
       <Flash msg={one(sp.msg) || undefined} error={one(sp.error) || undefined} />
-      <PageHeader title="Plans and trial" sub="What companies pay for CleanBook and what each plan includes. 0 means unlimited." />
+      <PageHeader title="Plans and trial" sub="What companies pay for Cleaning Digital and what each plan includes. 0 means unlimited." />
       <form action={savePlansAction} className="space-y-5">
         <div className="grid gap-4 lg:grid-cols-3">
           {p.plans.map((x) => (
@@ -33,7 +33,7 @@ export default async function Plans({ searchParams }: { searchParams: SP }) {
               <div className="space-y-1.5 text-[14px]">
                 <label className="flex items-center gap-2"><input type="checkbox" name="sms" value={x.id} defaultChecked={x.sms} /> Text messages and inbox</label>
                 <label className="flex items-center gap-2"><input type="checkbox" name="ai" value={x.id} defaultChecked={x.ai} /> AI price from photos</label>
-                <label className="flex items-center gap-2"><input type="checkbox" name="removeBranding" value={x.id} defaultChecked={x.removeBranding} /> Can remove &quot;Booking by CleanBook&quot;</label>
+                <label className="flex items-center gap-2"><input type="checkbox" name="removeBranding" value={x.id} defaultChecked={x.removeBranding} /> Can remove &quot;Booking by Cleaning Digital&quot;</label>
               </div>
               <p className="text-[12px] text-muted">Plan id: {x.id}</p>
             </div>

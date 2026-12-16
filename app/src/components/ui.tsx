@@ -5,7 +5,7 @@ export function PageHeader({ title, sub, actions }: { title: string; sub?: React
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="text-[22px] font-semibold leading-tight">{title}</h1>
+        <h1 className="text-[24px] font-extrabold leading-tight tracking-[-0.03em] lg:text-[28px]">{title}</h1>
         {sub && <p className="mt-1 max-w-3xl text-muted">{sub}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
@@ -55,12 +55,13 @@ export function PaymentPill({ status }: { status: PaymentStatus }) {
 
 export function Stat({ label, value, href, tone }: { label: string; value: React.ReactNode; href?: string; tone?: 'warn' }) {
   const body = (
-    <div className={`card px-4 py-3.5 ${href ? 'transition hover:border-brand-500' : ''}`}>
-      <div className="text-[13px] text-muted">{label}</div>
-      <div className={`mt-1 text-[22px] font-semibold ${tone === 'warn' ? 'text-pink-700' : ''}`}>{value}</div>
+    <div className={`card relative h-full overflow-hidden px-4 py-4 ${href ? 'transition hover:-translate-y-px hover:border-brand-200 hover:shadow-md' : ''}`}>
+      <div className="text-[12px] font-semibold uppercase tracking-[0.06em] text-muted">{label}</div>
+      <div className={`mt-2 text-[24px] font-extrabold tracking-[-0.03em] ${tone === 'warn' ? 'text-brand-600' : ''}`}>{value}</div>
+      {tone === 'warn' && <span className="absolute inset-x-0 top-0 h-1 bg-brand-600" />}
     </div>
   );
-  return href ? <Link href={href}>{body}</Link> : body;
+  return href ? <Link href={href} className="block h-full">{body}</Link> : body;
 }
 
 export function Field({ label, children, hint, className }: { label: string; children: React.ReactNode; hint?: React.ReactNode; className?: string }) {

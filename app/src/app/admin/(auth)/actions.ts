@@ -20,7 +20,7 @@ export async function loginAction(_: unknown, fd: FormData) {
       redirect('/admin');
     }
   }
-  return { error: suspended ? 'This account is paused. Please contact CleanBook support.' : 'Email or password is wrong.' };
+  return { error: suspended ? 'This account is paused. Please contact Cleaning Digital support.' : 'Email or password is wrong.' };
 }
 
 export async function signupAction(_: unknown, fd: FormData) {

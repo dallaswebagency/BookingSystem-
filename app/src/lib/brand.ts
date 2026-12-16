@@ -7,10 +7,10 @@ import type { Agency, Company } from '@/db/schema';
 // White label: the name, colour and logo people see. CleanBook by default; an agency's own brand when the company
 // belongs to a reselling agency, or when the app is opened on the agency's own domain.
 
-export interface Brand { name: string; color: string; logoUrl: string; supportEmail: string; agencyId: number | null; poweredBy: string }
-export const PLATFORM_BRAND: Brand = { name: 'CleanBook', color: '#0f766e', logoUrl: '', supportEmail: process.env.SUPPORT_EMAIL || 'dv@dallaswebagency.us', agencyId: null, poweredBy: 'CleanBook' };
+export interface Brand { name: string; color: string; logoUrl: string; logoOnDark: string; supportEmail: string; agencyId: number | null; poweredBy: string }
+export const PLATFORM_BRAND: Brand = { name: 'Cleaning Digital', color: '#C8102E', logoUrl: '/brand/logo.png', logoOnDark: '/brand/logo-white.png', supportEmail: process.env.SUPPORT_EMAIL || 'dv@dallaswebagency.us', agencyId: null, poweredBy: 'Cleaning Digital' };
 
-const fromAgency = (a: Agency): Brand => ({ name: a.brandName || a.name, color: a.brandColor || PLATFORM_BRAND.color, logoUrl: a.logoUrl, supportEmail: a.supportEmail || PLATFORM_BRAND.supportEmail, agencyId: a.id, poweredBy: a.brandName || a.name });
+const fromAgency = (a: Agency): Brand => ({ name: a.brandName || a.name, color: a.brandColor || PLATFORM_BRAND.color, logoUrl: a.logoUrl, logoOnDark: '', supportEmail: a.supportEmail || PLATFORM_BRAND.supportEmail, agencyId: a.id, poweredBy: a.brandName || a.name });
 
 export async function agencyById(id: number | null | undefined) {
   if (!id) return null;

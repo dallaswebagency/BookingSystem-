@@ -44,7 +44,7 @@ async function tokenCall(body: Record<string, string>) {
 /** Finish "Connect Google Calendar": swap the code for tokens and save the link for this person. */
 export async function connectFromCode(user: User, code: string) {
   const t = await tokenCall({ code, grant_type: 'authorization_code', redirect_uri: redirectUri() });
-  if (!t.refresh_token) throw new Error('Google did not give offline access. Remove CleanBook from your Google account permissions and connect again.');
+  if (!t.refresh_token) throw new Error('Google did not give offline access. Remove Cleaning Digital from your Google account permissions and connect again.');
   const me = await fetch('https://openidconnect.googleapis.com/v1/userinfo', { headers: { Authorization: `Bearer ${t.access_token}` } }).then((r) => r.json()).catch(() => ({})) as { email?: string };
   const db = await getDb();
   const values = {

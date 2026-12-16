@@ -36,7 +36,7 @@ export default async function Revenue() {
   const label = (k: string) => new Date(k + '-15').toLocaleDateString('en-US', { month: 'short' });
   return (
     <>
-      <PageHeader title="Revenue" sub="Subscription income from companies on CleanBook." />
+      <PageHeader title="Revenue" sub="Subscription income from companies on Cleaning Digital." />
       <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Stat label="Monthly recurring revenue" value={mrrText} />
         <Stat label="Yearly run rate" value={[...m].map(([c, v]) => fmt(v * 12, c)).join(' + ') || fmt(0, cur)} />

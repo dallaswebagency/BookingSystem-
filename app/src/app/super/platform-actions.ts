@@ -112,7 +112,7 @@ export async function setAgencyAction(fd: FormData) {
   const agencyId = Number(fd.get('agencyId')) || null;
   await setBilling(id, { agencyId });
   await audit(sa, 'Moved company to agency', id, { agencyId });
-  go(`/super/companies/${id}`, agencyId ? 'Company now shows the agency brand.' : 'Company now shows the CleanBook brand.');
+  go(`/super/companies/${id}`, agencyId ? 'Company now shows the agency brand.' : 'Company now shows the Cleaning Digital brand.');
 }
 
 // ---- Announcements

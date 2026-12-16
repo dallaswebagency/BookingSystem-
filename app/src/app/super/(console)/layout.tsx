@@ -21,7 +21,7 @@ export default async function SuperLayout({ children }: { children: React.ReactN
     <div className="min-h-screen">
       <header className="sticky top-0 z-30 bg-slate-900 text-white">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4">
-          <Link href="/super" className="leading-tight"><b className="text-[16px]">{agency ? agency.brandName : 'CleanBook'}</b> <span className="text-[12px] font-medium uppercase tracking-wider text-slate-400">{agency ? 'Agency admin' : 'Platform admin'}</span></Link>
+          <Link href="/super" className="leading-tight"><b className="text-[16px]">{agency ? agency.brandName : 'Cleaning Digital'}</b> <span className="text-[12px] font-medium uppercase tracking-wider text-slate-400">{agency ? 'Agency admin' : 'Platform admin'}</span></Link>
           <form action={superLogoutAction} className="flex items-center gap-3 text-[13px]"><span className="hidden text-slate-300 sm:inline">{sa.name || sa.email}</span><button className="rounded-lg border border-slate-600 px-2.5 py-1.5 hover:bg-slate-800">Log out</button></form>
         </div>
       </header>

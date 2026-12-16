@@ -6,7 +6,8 @@ import { bookingsInRange, today, locWhere } from '@/lib/queries';
 import { adminLocationId } from '@/lib/locations';
 import { providersOf } from '@/lib/schedule';
 import { Calendar, rangeFor, type View } from '@/components/Calendar';
-import { PageHeader, Stat, Flash } from '@/components/ui';
+import { Stat, Flash } from '@/components/ui';
+import { Icon } from '@/components/Icon';
 import { moneyFor, addDays } from '@/lib/format';
 import { many, one, type SP } from '@/lib/params';
 
@@ -61,10 +62,21 @@ export default async function Dashboard({ searchParams }: { searchParams: SP }) 
     ['Quotes sent, waiting for the customer', '/admin/bookings?folder=drafts', Number(soon.quotes), ''],
   ] as [string, string, number, string][]).filter((x) => x[2] > 0);
 
+  const nowD = new Date(); const tz = company.config.company.timezone;
+  const nowLabel = { date: nowD.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: tz }), time: nowD.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: tz }).toLowerCase() };
   return (
     <>
       <Flash msg={one(sp.welcome) ? `Welcome, ${user.firstName}. Your company is ready with sample services and prices. Next: add a provider, check Settings, then share your booking form.` : one(sp.msg) || undefined} />
-      <PageHeader title="Dashboard" actions={<Link href="/admin/bookings/new" className="btn-primary">Add booking</Link>} />
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-[12px] font-bold uppercase tracking-[0.16em] text-brand-600">{company.name}</p>
+          <h1 className="mt-1 text-[28px] font-extrabold leading-tight tracking-[-0.035em] lg:text-[36px]">Your business, at a glance</h1>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-[13.5px] text-muted">{nowLabel.date}<span className="mx-2 text-[#c0c5d0]">·</span><b className="font-semibold text-ink">{nowLabel.time}</b></span>
+          <Link href="/admin/reports" className="btn bg-ink py-2.5 text-white hover:bg-black"><Icon name="chart" className="size-4" />Reports</Link>
+        </div>
+      </div>
       <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Stat label="Today's jobs" value={Number(stats.todayCount)} href="/admin/bookings?folder=today" />
         <Stat label="Upcoming" value={Number(stats.upcoming)} href="/admin/bookings?folder=upcoming" />
@@ -74,10 +86,10 @@ export default async function Dashboard({ searchParams }: { searchParams: SP }) 
         <Stat label="Booked this month" value={fmt(Number(stats.booked))} />
       </div>
       {attention.length > 0 && (
-        <div className="card mb-5 p-4">
-          <h2 className="mb-2 font-semibold">Needs attention</h2>
+        <div className="card mb-5 p-5">
+          <h2 className="mb-3 flex items-center gap-2 text-[16px] font-bold"><span className="size-2 rounded-full bg-brand-600" />Needs attention</h2>
           <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{attention.map(([label, href, n, tone]) => (
-            <li key={label}><Link href={href} className={`flex items-center justify-between rounded-lg border px-3 py-2 hover:bg-canvas ${tone === 'bad' ? 'border-pink-200 bg-pink-50/50' : 'border-line'}`}><span>{label}</span><b className={tone === 'bad' ? 'text-pink-700' : ''}>{n}</b></Link></li>
+            <li key={label}><Link href={href} className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 transition hover:-translate-y-px hover:shadow-sm ${tone === 'bad' ? 'border-brand-200 bg-brand-50/60' : 'border-line bg-[#fafbfd]'}`}><span>{label}</span><b className={`rounded-md px-2 py-0.5 text-[13px] ${tone === 'bad' ? 'bg-brand-600 text-white' : 'bg-white text-ink ring-1 ring-line'}`}>{n}</b></Link></li>
           ))}</ul>
         </div>
       )}

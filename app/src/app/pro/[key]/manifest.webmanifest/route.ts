@@ -4,7 +4,7 @@ import { companyByKey } from '@/lib/company';
 export async function GET(_req: Request, { params }: { params: Promise<{ key: string }> }) {
   const { key } = await params;
   const company = await companyByKey(key);
-  const name = company?.config.company.name ?? 'CleanBook';
+  const name = company?.config.company.name ?? 'Cleaning Digital';
   const color = company?.config.company.brandColor || '#0f766e';
   return new Response(JSON.stringify({
     name: `${name} Staff`, short_name: name.length > 12 ? 'My jobs' : name, id: `/pro/${key}`, start_url: `/pro/${key}`, scope: `/pro/${key}`,

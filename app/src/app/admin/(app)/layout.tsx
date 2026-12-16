@@ -3,7 +3,8 @@ import { Suspense } from 'react';
 import { requireAdmin, fullName } from '@/lib/auth';
 import { unassignedCount } from '@/lib/bookings';
 import { openLeadCount } from '@/lib/queries';
-import { NavLink } from '@/components/NavLink';
+import { SideLink } from '@/components/NavLink';
+import { Breadcrumb } from '@/components/Breadcrumb';
 import { TabBar, SheetGroup, SheetLink, InstallApp, TableLabels } from '@/components/AppShell';
 import { Icon } from '@/components/Icon';
 import { unreadTexts } from '@/lib/inbox';
@@ -33,7 +34,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   }
   const [unassigned, openLeads, unread, locations, locId, banner, news, replies, brand] = await Promise.all([unassignedCount(company.id), openLeadCount(company.id), unreadTexts(company.id), listLocations(company.id, true), adminLocationId(user), billingBanner(company), announcementsFor(company), openTicketsForCompany(company.id), brandForCompany(company)]);
   const helpBadge = replies.length;
-  const S = ({ children: c }: { children: React.ReactNode }) => <div className="mb-1 mt-4 px-3 text-[11px] font-semibold uppercase tracking-wider text-muted">{c}</div>;
+  const S = ({ children: c }: { children: React.ReactNode }) => <div className="mb-1.5 mt-5 px-3 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-white/35">{c}</div>;
+  const initials = ((user.firstName?.[0] ?? '') + (user.lastName?.[0] ?? '')).toUpperCase() || 'ME';
   return (
     <>
     {superAdminId && (
@@ -44,43 +46,58 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       </form>
     )}
     <div className="flex min-h-screen">
-      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 overflow-y-auto border-r border-line bg-white px-3 py-4 lg:block">
-        <Link href="/admin" className="mb-4 flex items-center gap-2 px-3 text-[18px] font-bold" style={{ color: brand.color }}>{brand.logoUrl ? <img src={brand.logoUrl} alt={brand.name} className="h-7 w-auto" /> : brand.name}</Link>
-        <Link href="/admin/bookings/new" className="btn-primary mb-3 w-full">Add booking</Link>
+      <aside className="sticky top-0 hidden h-screen w-[264px] shrink-0 flex-col bg-[linear-gradient(180deg,#24101a_0%,var(--color-side)_55%,#12070b_100%)] text-white lg:flex">
+        <div className="px-5 pb-4 pt-5">
+          <Link href="/admin" className="block" aria-label={brand.name}>
+            {brand.logoOnDark ? <img src={brand.logoOnDark} alt={brand.name} className="h-9 w-auto" /> : brand.logoUrl ? <span className="inline-flex rounded-xl bg-white px-3 py-2"><img src={brand.logoUrl} alt={brand.name} className="h-7 w-auto" /></span> : <span className="text-[19px] font-bold">{brand.name}</span>}
+          </Link>
+        </div>
+        <form action="/admin/search" className="mx-3 mb-3">
+          <label className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.06] px-3 py-2 text-white/60 focus-within:border-white/30 focus-within:bg-white/10">
+            <Icon name="search" className="size-4" />
+            <input name="q" placeholder="Search" className="min-w-0 flex-1 bg-transparent text-[13.5px] text-white outline-none placeholder:text-white/45" />
+            <kbd className="rounded-md border border-white/15 px-1.5 text-[10.5px] text-white/45">Enter</kbd>
+          </label>
+        </form>
         <Suspense>
-          <nav className="space-y-0.5">
-            <NavLink href="/admin" exact>Dashboard</NavLink>
+          <nav className="min-h-0 flex-1 space-y-0.5 overflow-y-auto pb-4 pl-3 pr-3 [scrollbar-color:rgba(255,255,255,0.15)_transparent] [scrollbar-width:thin]">
+            <SideLink href="/admin" exact icon="grid">Dashboard</SideLink>
             <S>Bookings</S>
-            <NavLink href="/admin/bookings?folder=today">Today</NavLink>
-            <NavLink href="/admin/bookings?folder=upcoming">Upcoming</NavLink>
-            <NavLink href="/admin/bookings?folder=unassigned" badge={unassigned}>Unassigned</NavLink>
-            <NavLink href="/admin/bookings?folder=history">Job history</NavLink>
-            <NavLink href="/admin/bookings?folder=cancelled">Cancellations</NavLink>
-            <NavLink href="/admin/bookings?folder=drafts">Drafts</NavLink>
-            <NavLink href="/admin/charges">Booking charges</NavLink>
-            <NavLink href="/admin/invoices">Invoices</NavLink>
-            <NavLink href="/admin/inbox" badge={unread}>Text inbox</NavLink>
+            <SideLink href="/admin/bookings?folder=today" icon="clock">Today</SideLink>
+            <SideLink href="/admin/bookings?folder=upcoming" icon="calendar">Upcoming</SideLink>
+            <SideLink href="/admin/bookings?folder=unassigned" icon="flag" badge={unassigned} alert>Unassigned</SideLink>
+            <SideLink href="/admin/bookings?folder=history" icon="history">Job history</SideLink>
+            <SideLink href="/admin/bookings?folder=cancelled" icon="ban">Cancellations</SideLink>
+            <SideLink href="/admin/bookings?folder=drafts" icon="draft">Drafts</SideLink>
+            <SideLink href="/admin/charges" icon="card">Booking charges</SideLink>
+            <SideLink href="/admin/invoices" icon="file">Invoices</SideLink>
+            <SideLink href="/admin/inbox" icon="chat" badge={unread} alert>Text inbox</SideLink>
             <S>People</S>
-            <NavLink href="/admin/leads" badge={openLeads}>Leads</NavLink>
-            <NavLink href="/admin/customers">Customers</NavLink>
-            <NavLink href="/admin/providers">Providers</NavLink>
-            <NavLink href="/admin/leads?kind=applicant">Hiring</NavLink>
+            <SideLink href="/admin/leads" icon="bell" badge={openLeads}>Leads</SideLink>
+            <SideLink href="/admin/customers" icon="users">Customers</SideLink>
+            <SideLink href="/admin/providers" icon="briefcase">Providers</SideLink>
+            <SideLink href="/admin/leads?kind=applicant" icon="user">Hiring</SideLink>
             <S>Business</S>
-            <NavLink href="/admin/marketing">Marketing</NavLink>
-            <NavLink href="/admin/reports">Reports</NavLink>
-            <NavLink href="/admin/reviews">Ratings</NavLink>
-            <NavLink href="/admin/logs">Logs</NavLink>
-            <NavLink href="/admin/settings">Settings</NavLink>
+            <SideLink href="/admin/marketing" icon="megaphone">Marketing</SideLink>
+            <SideLink href="/admin/reports" icon="chart">Reports</SideLink>
+            <SideLink href="/admin/reviews" icon="star">Ratings</SideLink>
+            <SideLink href="/admin/logs" icon="list">Logs</SideLink>
+            <SideLink href="/admin/settings" icon="settings">Settings</SideLink>
             <S>Account</S>
-            <NavLink href="/admin/billing">Billing</NavLink>
-            <NavLink href="/admin/help" badge={helpBadge}>Help</NavLink>
+            <SideLink href="/admin/billing" icon="dollar">Billing</SideLink>
+            <SideLink href="/admin/help" icon="inbox" badge={helpBadge} alert>Help</SideLink>
           </nav>
         </Suspense>
+        <div className="flex items-center gap-3 border-t border-white/10 px-4 py-3.5">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white/10 text-[13px] font-bold">{initials}</span>
+          <span className="min-w-0 flex-1 leading-tight"><b className="block truncate text-[14px]">{fullName(user)}</b><span className="block truncate text-[12px] text-white/55">{user.role === 'owner' ? 'Owner' : 'Office staff'}</span></span>
+          <form action={logoutAction}><input type="hidden" name="area" value="admin" /><button className="grid size-9 place-items-center rounded-lg text-white/60 hover:bg-white/10 hover:text-white" aria-label="Log out" title="Log out"><Icon name="logout" className="size-[18px]" /></button></form>
+        </div>
       </aside>
       <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-line bg-white/95 px-4 backdrop-blur lg:hidden">
           <Link href="/admin" className="min-w-0 leading-tight">
-            <span className="block truncate text-[16px] font-bold text-brand-700">{company.name}</span>
+            <span className="block truncate text-[16px] font-bold text-ink">{company.name}</span>
             {locId && <span className="block truncate text-[11.5px] text-muted">{locations.find((l) => l.id === locId)?.name}</span>}
           </Link>
           <div className="flex items-center gap-1">
@@ -88,20 +105,19 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             <Link href="/admin/leads" className="relative grid size-10 place-items-center rounded-full text-ink active:bg-canvas" aria-label="Leads"><Icon name="bell" className="size-[22px]" />{!!openLeads && <span className="absolute right-1.5 top-1.5 size-2.5 rounded-full bg-pink-600 ring-2 ring-white" />}</Link>
           </div>
         </header>
-        <header className="sticky top-0 z-20 hidden h-14 items-center justify-between gap-3 border-b border-line bg-white/90 px-4 backdrop-blur lg:flex lg:px-8">
-          <form action="/admin/search" className="max-w-md flex-1">
-            <input name="q" className="input" placeholder="Search customers, bookings, phone, address" />
-          </form>
-          <div className="flex items-center gap-3">
+        <header className="sticky top-0 z-20 hidden h-16 items-center justify-between gap-4 border-b border-line bg-white/90 px-8 backdrop-blur lg:flex">
+          <Suspense><Breadcrumb /></Suspense>
+          <div className="flex items-center gap-2.5">
             {locations.length > 0 && (user.locationId
               ? <span className="pill bg-brand-50 text-brand-700">{locations.find((l) => l.id === user.locationId)?.name ?? 'Your location'}</span>
               : <form action={switchLocationAction} className="flex items-center gap-1"><select name="loc" defaultValue={locId ?? ''} className="input w-auto py-1.5 text-[13.5px]"><option value="">All locations</option>{locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select><button className="btn-ghost btn-sm">Go</button></form>)}
-            <a href={`/book/${company.key}`} target="_blank" className="btn-ghost btn-sm">Booking form</a>
-            <span className="text-right text-[13px] leading-tight"><b>{fullName(user)}</b><br /><span className="text-muted">{company.name}</span></span>
-            <form action={logoutAction}><input type="hidden" name="area" value="admin" /><button className="btn-ghost btn-sm">Log out</button></form>
+            <a href={`/book/${company.key}`} target="_blank" className="btn-ghost btn-sm"><Icon name="globe" className="size-4" />Booking form</a>
+            <Link href="/admin/bookings/new" className="btn-primary btn-sm"><Icon name="plus" className="size-4" />Add booking</Link>
+            <Link href="/admin/leads" className="relative grid size-10 place-items-center rounded-xl text-muted hover:bg-canvas hover:text-ink" aria-label={`Leads${openLeads ? `, ${openLeads} open` : ''}`}><Icon name="bell" className="size-[21px]" />{!!openLeads && <span className="absolute right-2 top-2 size-2.5 rounded-full bg-brand-600 ring-2 ring-white" />}</Link>
+            <span className="grid size-10 place-items-center rounded-xl bg-brand-50 text-[13px] font-bold text-brand-700" title={`${fullName(user)}, ${company.name}`}>{initials}</span>
           </div>
         </header>
-        <main className="px-4 pb-[calc(96px+env(safe-area-inset-bottom))] pt-4 lg:px-8 lg:py-6">
+        <main className="px-4 pb-[calc(96px+env(safe-area-inset-bottom))] pt-4 lg:px-8 lg:py-7">
           {banner && (
             <Link href="/admin/billing" className={`mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-2.5 text-[14px] ${banner.tone === 'bad' ? 'border-red-200 bg-red-50 text-red-800' : banner.tone === 'warn' ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-sky-200 bg-sky-50 text-sky-900'}`}>
               <span>{banner.text}</span><span className="font-semibold underline">{company.billingStatus === 'trialing' && banner.tone === 'info' ? 'See plans' : 'Pick a plan'}</span>

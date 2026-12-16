@@ -132,6 +132,6 @@ export function renderEmailHtml(opts: { brand: EmailBrand; company: EmailCompany
     header +
     `<tr><td style="background:#ffffff;padding:20px 28px 28px;border-radius:0 0 12px 12px">${blocks.join('')}</td></tr>` +
     `<tr><td align="center" style="padding:20px 16px 8px;${small}">${footer}` +
-    (b.showPoweredBy ? `<div style="margin-top:10px;color:#9aa5a3">Booking by ${esc(b.poweredBy || 'CleanBook')}</div>` : '') +
+    (b.showPoweredBy ? `<div style="margin-top:10px;color:#9aa5a3">Booking by ${esc(b.poweredBy || 'Cleaning Digital')}</div>` : '') +
     `</td></tr></table></td></tr></table></body></html>`;
 }

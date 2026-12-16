@@ -176,13 +176,14 @@ async function companyHtml(company: Company, subject: string, body: string) {
 }
 
 /**
- * Emails from the platform itself (trial reminders, billing, support replies, announcements) in CleanBook's own
+ * Emails from the platform itself (trial reminders, billing, support replies, announcements) in Cleaning Digital's own
  * design, or the reseller agency's brand. Logged in the company's email log when a company is given.
  */
 export async function sendSystemEmail(to: string, subject: string, body: string, opts: { companyId?: number; brandName?: string; brandColor?: string; logoUrl?: string; template?: string } = {}) {
-  const name = opts.brandName || 'CleanBook';
+  const name = opts.brandName || 'Cleaning Digital';
+  const logo = opts.logoUrl ?? '/brand/logo.png';
   const html = renderEmailHtml({
-    brand: { ...withDefaults(null).emailBrand, logoUrl: opts.logoUrl ?? '', brandColor: opts.brandColor ?? '#0f766e', signature: `The ${name} team`, showPoweredBy: false },
+    brand: { ...withDefaults(null).emailBrand, logoUrl: logo.startsWith('/') ? `${appUrl()}${logo}` : logo, logoWidth: 200, brandColor: opts.brandColor ?? '#C8102E', signature: `The ${name} team`, showPoweredBy: false },
     company: { name }, subject, body,
   });
   const r = await sendEmail(to, subject, body, { html, fromName: name });

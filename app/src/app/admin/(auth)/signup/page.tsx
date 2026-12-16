@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { AuthHeading } from '@/components/AuthSplit';
+import { PasswordField } from '@/components/AuthFields';
 import { AuthForm } from '../AuthForm';
 import { signupAction } from '../actions';
 import { TEMPLATES } from '@/lib/templates';
@@ -12,13 +14,12 @@ export default async function Signup() {
   const p = await platformSettings();
   return (
     <>
-      <h1 className="mb-1 text-xl font-semibold">Create your company</h1>
-      <p className="mb-4 text-muted">Free for {p.trialDays} days, no card needed. You start with ready services, prices and time slots for your kind of business, all editable.</p>
+      <AuthHeading eyebrow={`${p.trialDays}-day free trial`} title="Create your company" sub="No card needed. You start with ready services, prices and time slots for your kind of business, all editable." />
       <AuthForm action={signupAction} submit="Start my free trial">
         <label className="block"><span className="label">Company name</span><input className="input" name="companyName" required /></label>
         <fieldset><legend className="label">What do you clean?</legend>
           <div className="grid gap-2">{TEMPLATES.map((t, i) => (
-            <label key={t.id} className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-line p-2.5 has-[:checked]:border-brand-600 has-[:checked]:bg-brand-50">
+            <label key={t.id} className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-line p-3 has-[:checked]:border-brand-600 has-[:checked]:bg-brand-50">
               <input type="radio" name="template" value={t.id} defaultChecked={i === 0} className="mt-1" /><span><b className="block text-[14px]">{t.name}</b><span className="text-[12.5px] text-muted">{t.blurb}</span></span>
             </label>))}</div>
         </fieldset>
@@ -32,9 +33,9 @@ export default async function Signup() {
           <label className="block"><span className="label">Time zone</span><select className="input" name="timezone">{ZONES.map((z) => <option key={z}>{z}</option>)}</select></label>
           <label className="block"><span className="label">Currency</span><select className="input" name="currency">{['CAD', 'USD', 'GBP', 'AUD', 'EUR', 'INR'].map((c) => <option key={c}>{c}</option>)}</select></label>
         </div>
-        <label className="block"><span className="label">Password</span><input className="input" name="password" type="password" minLength={8} required /></label>
+        <PasswordField name="password" minLength={8} autoComplete="new-password" placeholder="At least 8 characters" required />
       </AuthForm>
-      <p className="mt-4 text-center text-muted">Have an account? <Link className="text-brand-700 underline" href="/admin/login">Log in</Link></p>
+      <p className="mt-5 text-center text-[13.5px] text-muted">Have an account? <Link className="font-semibold text-brand-600 hover:text-brand-700" href="/admin/login">Sign in</Link></p>
     </>
   );
 }

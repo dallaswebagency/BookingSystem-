@@ -5,7 +5,7 @@ import { renderEmailHtml, type EmailBrand, type EmailCompany } from '@/lib/email
 type Sample = { key: string; name: string; subject: string; body: string };
 
 /** Settings > Email design: logo, colours, button style and footer, with a live preview of real emails. */
-export function EmailDesigner({ initial, company, samples, userEmail, canRemoveBranding = true, poweredBy = 'CleanBook' }: { initial: EmailBrand; company: EmailCompany; samples: Sample[]; userEmail: string; canRemoveBranding?: boolean; poweredBy?: string }) {
+export function EmailDesigner({ initial, company, samples, userEmail, canRemoveBranding = true, poweredBy = 'Cleaning Digital' }: { initial: EmailBrand; company: EmailCompany; samples: Sample[]; userEmail: string; canRemoveBranding?: boolean; poweredBy?: string }) {
   const [b, setB] = useState<EmailBrand>(initial);
   const [logoData, setLogoData] = useState('');
   const [logoRemove, setLogoRemove] = useState(false);

@@ -89,7 +89,7 @@ export default async function SuperCompany({ params, searchParams }: { params: P
         </section>
         {!sa.agencyId && <form action={setAgencyAction} className="card space-y-3 p-5"><input type="hidden" name="id" value={id} />
           <h2 className="text-[16px] font-semibold">Brand (white label)</h2>
-          <select name="agencyId" defaultValue={company.agencyId ?? ''} className="input"><option value="">CleanBook (direct client)</option>{agencies.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+          <select name="agencyId" defaultValue={company.agencyId ?? ''} className="input"><option value="">Cleaning Digital (direct client)</option>{agencies.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
           <button className="btn-ghost btn-sm">Save</button></form>}
         <section className="card overflow-hidden lg:col-span-2">
           <h2 className="border-b border-line px-5 py-3 text-[16px] font-semibold">Latest bookings</h2>

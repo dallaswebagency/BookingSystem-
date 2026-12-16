@@ -28,7 +28,7 @@ export default async function SuperHome({ searchParams }: { searchParams: SP }) 
   return (
     <>
       <Flash msg={one(sp.msg) || undefined} error={one(sp.error) || undefined} />
-      <PageHeader title="Companies" sub="Every cleaning company on CleanBook." actions={<Link href="/super/companies/new" className="btn-primary">Add company</Link>} />
+      <PageHeader title="Companies" sub="Every cleaning company on Cleaning Digital." actions={<Link href="/super/companies/new" className="btn-primary">Add company</Link>} />
       <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="Companies" value={all.length} />
         <Stat label="Paying" value={all.filter((r) => r.billingStatus === 'active').length} href="/super?billing=active" />

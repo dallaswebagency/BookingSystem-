@@ -398,7 +398,7 @@ export default async function SettingsSection({ params, searchParams }: { params
         </Card>
         <Card title="Embed code" sub="Paste this where the form should appear on your site.">
           <pre className="overflow-x-auto rounded-lg bg-zinc-900 p-4 text-[12.5px] text-zinc-100">{embed}</pre>
-          <p className="text-[13px] text-muted">WordPress: install the CleanBook plugin and use the shortcode [cleanbook company=&quot;{company.key}&quot;]. React/Next.js: &lt;CleanBook company=&quot;{company.key}&quot; /&gt; from @cleanbook/react. Reviews widget: &lt;iframe src=&quot;{appUrl}/reviews/{company.key}?embed=1&quot;&gt;. Contact form widget: &lt;iframe src=&quot;{appUrl}/contact/{company.key}?embed=1&quot;&gt;.</p>
+          <p className="text-[13px] text-muted">WordPress: install the Cleaning Digital plugin and use the shortcode [cleanbook company=&quot;{company.key}&quot;]. React/Next.js: &lt;CleanBook company=&quot;{company.key}&quot; /&gt; from @cleanbook/react. Reviews widget: &lt;iframe src=&quot;{appUrl}/reviews/{company.key}?embed=1&quot;&gt;. Contact form widget: &lt;iframe src=&quot;{appUrl}/contact/{company.key}?embed=1&quot;&gt;.</p>
         </Card>
         <Card title="Allowed websites" sub="Only these sites can load your form. Leave empty while you set up.">
           <textarea name="allowedOrigins" rows={3} defaultValue={company.allowedOrigins.join('\n')} placeholder="https://www.yourcleaning.com" className="input font-mono text-[13px]" />

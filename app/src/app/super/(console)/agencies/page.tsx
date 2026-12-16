@@ -37,7 +37,7 @@ export default async function Agencies({ searchParams }: { searchParams: SP }) {
   return (
     <>
       <Flash msg={one(sp.msg) || undefined} error={one(sp.error) || undefined} />
-      <PageHeader title="Agencies (white label)" sub="Agencies resell CleanBook under their own name. Their clients see the agency's brand on the dashboard, login pages and emails, and the agency's own admins only see their own clients." />
+      <PageHeader title="Agencies (white label)" sub="Agencies resell Cleaning Digital under their own name. Their clients see the agency's brand on the dashboard, login pages and emails, and the agency's own admins only see their own clients." />
       <div className="grid gap-5 lg:grid-cols-2">
         {agencies.map((a) => (
           <div key={a.id} className="space-y-2">

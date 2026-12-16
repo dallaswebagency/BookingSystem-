@@ -26,7 +26,8 @@ textarea.inp{height:auto;min-height:84px;padding:12px 14px;resize:vertical}
 .ok-t{color:var(--good);font-size:14px;margin:8px 0 0;display:flex;gap:6px;align-items:center;font-weight:600}
 .row{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
 .postal{display:flex;gap:8px;max-width:420px}
-.postal .inp{text-transform:uppercase;letter-spacing:.04em}
+.postal .inp{text-transform:uppercase;letter-spacing:.04em;flex:1 1 auto;min-width:0;width:auto}
+.postal .btn{flex:0 0 auto}
 .btn{height:48px;padding:0 22px;border-radius:12px;border:0;background:var(--brand);color:var(--brand-ink);font-weight:650;font-size:16px;white-space:nowrap}
 .btn:disabled{opacity:.45;cursor:not-allowed}
 .btn.ghost{background:var(--soft);color:var(--ink)}
