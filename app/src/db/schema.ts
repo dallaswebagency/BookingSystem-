@@ -27,6 +27,8 @@ export const companies = pgTable('companies', {
   billingFlags: jsonb('billing_flags').$type<Record<string, string>>().notNull().default({}),
   agencyId: integer('agency_id'), // white label: the agency that resells to this company
   lastActiveAt: timestamp('last_active_at', { withTimezone: true }),
+  // Card payments through the company's own Stripe. Off until the platform admin turns it on.
+  onlinePayments: boolean('online_payments').notNull().default(false),
 });
 export type BillingStatus = 'trialing' | 'active' | 'past_due' | 'cancelled' | 'expired' | 'comped';
 

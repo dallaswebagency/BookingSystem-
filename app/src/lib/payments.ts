@@ -11,9 +11,13 @@ import { moneyFor } from './format';
 // Each company connects its own Stripe account (Settings > Payments). Cards are saved with a SetupIntent
 // when the customer books, held before the job if the company wants that, and charged after the job.
 
+/** Cards are taken only when the platform admin has switched online payments on AND the company has connected Stripe. */
+export function cardsOn(company: Company): boolean {
+  return company.onlinePayments && !!withDefaults(company.settings).payment.stripeSecretKey;
+}
+
 export function stripeFor(company: Company): Stripe | null {
-  const key = withDefaults(company.settings).payment.stripeSecretKey;
-  return key ? new Stripe(key) : null;
+  return cardsOn(company) ? new Stripe(withDefaults(company.settings).payment.stripeSecretKey) : null;
 }
 
 export async function ensureStripeCustomer(company: Company, stripe: Stripe, user: User): Promise<string> {

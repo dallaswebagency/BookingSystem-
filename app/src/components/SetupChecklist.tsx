@@ -21,7 +21,7 @@ export async function SetupChecklist({ company, settings }: { company: Company; 
     { done: saved('services', 'frequencies', 'extras', 'home'), title: 'Check your services and prices', text: 'We filled in sample prices. Make them yours.', href: '/admin/settings/services', cta: 'Review prices' },
     { done: saved('areas'), title: 'Set the areas you clean', text: 'Postal or zip codes you serve, with the right tax.', href: '/admin/settings/areas', cta: 'Set areas' },
     { done: Number(pros) > 0, title: 'Add your first cleaner', text: 'They get jobs, checklists and clock-in on their phone.', href: '/admin/providers', cta: 'Add cleaner' },
-    { done: !!settings.payment.stripeSecretKey || saved('payments'), title: 'Choose how you get paid', text: 'Connect Stripe for cards, or take cash after the clean.', href: '/admin/settings/payments', cta: 'Set up payments' },
+    { done: (company.onlinePayments && !!settings.payment.stripeSecretKey) || saved('payments'), title: 'Choose how you get paid', text: company.onlinePayments ? 'Connect Stripe for cards, or take cash after the clean.' : 'Set how customers pay you after the clean.', href: '/admin/settings/payments', cta: 'Set up payments' },
     { done: Number(formBookings) > 0, title: 'Put the booking form on your website', text: 'Copy one line of code, then make a test booking.', href: '/admin/settings/form', cta: 'Get the code' },
   ];
   const n = steps.filter((s) => s.done).length;

@@ -7,7 +7,7 @@ import { fullName } from '@/lib/auth';
 import { PageHeader, Stat, Flash, StatusPill } from '@/components/ui';
 import { one, type SP } from '@/lib/params';
 import { openCompanyAction, ownerLinkAction, reactivateCompanyAction, suspendCompanyAction } from '../../../actions';
-import { cancelPlanAction, changePlanAction, compAction, extendTrialAction, recordPaymentAction, setAgencyAction } from '../../../platform-actions';
+import { cancelPlanAction, changePlanAction, onlinePaymentsAction, compAction, extendTrialAction, recordPaymentAction, setAgencyAction } from '../../../platform-actions';
 import { companyPlan, platformSettings, trialDaysLeft, usage } from '@/lib/platform';
 import { requireSuper } from '@/lib/super';
 
@@ -21,6 +21,7 @@ export default async function SuperCompany({ params, searchParams }: { params: P
   if (!row || (sa.agencyId && row.agencyId !== sa.agencyId)) notFound();
   const db = await getDb();
   const [company] = await db.select().from(schema.companies).where(eq(schema.companies.id, id));
+  const stripeConnected = !!(company?.settings as { payment?: { stripeSecretKey?: string } } | undefined)?.payment?.stripeSecretKey;
   const team = await db.select().from(schema.users).where(and(eq(schema.users.companyId, id), inArray(schema.users.role, ['owner', 'staff']))).orderBy(schema.users.id);
   const recent = await db.select({ b: schema.bookings, c: schema.users }).from(schema.bookings).innerJoin(schema.users, eq(schema.bookings.customerId, schema.users.id))
     .where(eq(schema.bookings.companyId, id)).orderBy(desc(schema.bookings.createdAt)).limit(8);
@@ -50,6 +51,16 @@ export default async function SuperCompany({ params, searchParams }: { params: P
         <Stat label="Bookings (30 days)" value={`${row.bookings30} of ${row.bookings}`} />
         <Stat label="Cleaned (30 days)" value={money(row.revenue30)} />
       </div>
+      <section className="card mb-5 flex flex-wrap items-center gap-4 p-5">
+        <div className="min-w-0 flex-1">
+          <h2 className="flex flex-wrap items-center gap-2 text-[16px] font-semibold">Online payments {company.onlinePayments ? <span className="pill bg-emerald-50 text-emerald-700">On</span> : <span className="pill bg-zinc-100 text-zinc-600">Off, offline only</span>}</h2>
+          <p className="text-[14px] text-muted">{company.onlinePayments
+            ? (stripeConnected ? 'Stripe is connected. Cards are saved at booking and charged after the clean.' : 'Switched on. The owner still needs to connect Stripe in Settings > Payments.')
+            : 'The booking form never asks for a card and the owner can\'t see the Stripe settings. Customers pay after the clean.'}</p>
+        </div>
+        <form action={onlinePaymentsAction}><input type="hidden" name="id" value={id} /><input type="hidden" name="on" value={company.onlinePayments ? '0' : '1'} />
+          <button className={company.onlinePayments ? 'btn-ghost' : 'btn-primary'}>{company.onlinePayments ? 'Turn off online payments' : 'Turn on online payments'}</button></form>
+      </section>
       <div className="grid gap-5 lg:grid-cols-2">
         <section className="card p-5">
           <h2 className="mb-3 text-[16px] font-semibold">Team logins</h2>

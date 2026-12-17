@@ -167,7 +167,7 @@ export async function createBooking(company: Company, input: NewBooking, actor: 
     companyId: company.id, customerId: customer.id, providerId: provider?.id ?? null, locationId: vctx.locationId, status, windowId: input.windowId,
     selection: input.selection, quote: q, priceAdjustCents: priceAdjust, timeAdjustMin: timeAdjust, adjustNote: input.adjustNote ?? '',
     address, access: input.access ?? 'home', customerNote: input.customerNote ?? '', privateNote: input.privateNote ?? '', providerNote: input.providerNote ?? '',
-    paymentMethod: input.paymentMethod ?? (settings.general.acceptCard ? 'card' : 'cash'), source: input.source,
+    paymentMethod: input.paymentMethod ?? (settings.general.acceptCard && company.onlinePayments ? 'card' : 'cash'), source: input.source,
   } as const;
   const baseFlags: BookingFlags = { ...(input.flags ?? {}), ...(input.giftCardCode ? { giftCardCode: input.giftCardCode.trim().toUpperCase() } : {}) };
 

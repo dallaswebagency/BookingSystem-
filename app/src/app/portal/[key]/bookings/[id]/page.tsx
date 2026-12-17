@@ -123,7 +123,7 @@ export default async function PortalBooking({ params, searchParams }: { params: 
               <div className="mt-2 flex justify-between border-t border-line pt-2 font-semibold"><span>Total</span><span>{fmt(b.totalCents)}</span></div>
             </dl>
             <div className="mt-3"><PaymentPill status={b.paymentStatus} /></div>
-            {open && b.paymentMethod === 'card' && !b.stripePaymentMethod && settings.payment.stripeSecretKey && <a href={cardLink(key, b.reference)} className="btn-ghost btn-sm mt-3 w-full">Add a card</a>}
+            {open && b.paymentMethod === 'card' && !b.stripePaymentMethod && company.onlinePayments && settings.payment.stripeSecretKey && <a href={cardLink(key, b.reference)} className="btn-ghost btn-sm mt-3 w-full">Add a card</a>}
           </section>
 
           {settings.marketing.tipsEnabled && b.status === 'completed' && !['charged', 'cash_paid', 'void'].includes(b.paymentStatus) && (

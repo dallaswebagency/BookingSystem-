@@ -3,6 +3,7 @@ import { companyByKey } from '@/lib/company';
 import { withDefaults } from '@/lib/settings';
 import { locationsForWidget } from '@/lib/locations';
 import { photoQuoteMode } from '@/lib/photoquote';
+import { cardsOn } from '@/lib/payments';
 
 export async function OPTIONS(req: Request, { params }: { params: Promise<{ key: string }> }) {
   return new Response(null, { status: 204, headers: corsHeaders(await companyByKey((await params).key), req.headers.get('origin')) });
@@ -13,7 +14,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ key: str
     const s = withDefaults(company.settings);
     const config = structuredClone(company.config);
     // Tell the form how payment works for this company without exposing any secret.
-    if (!s.payment.stripeSecretKey) config.payment = { ...config.payment, mode: s.general.acceptCash ? 'none' : config.payment.mode, note: config.payment.note ?? `Pay by ${s.general.cashLabel.toLowerCase()} after your clean.` };
+    if (!cardsOn(company)) {
+      // Offline only: never talk about cards on the form.
+      const own = config.payment.note && !/card/i.test(config.payment.note) ? config.payment.note : '';
+      config.payment = { ...config.payment, mode: 'none', note: own || `Pay by ${s.general.cashLabel.toLowerCase()} after your clean.` };
+    }
     const growth = {
       waitlist: s.scheduling.waitlist, dailyDiscounts: s.marketing.dailyDiscounts, referralsEnabled: s.marketing.referralsEnabled,
       refereeDiscountCents: Math.round(s.marketing.refereeDiscount * 100), codes: true,

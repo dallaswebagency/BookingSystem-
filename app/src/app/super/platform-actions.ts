@@ -88,6 +88,17 @@ export async function extendTrialAction(fd: FormData) {
   go(`/super/companies/${c.id}`, `Trial extended by ${daysN} days.`);
 }
 
+/** Online card payments (the company's own Stripe) are off until switched on here. */
+export async function onlinePaymentsAction(fd: FormData) {
+  const { sa, c } = await managed(Number(fd.get('id')));
+  const on = fd.get('on') === '1';
+  const db = await getDb();
+  await db.update(schema.companies).set({ onlinePayments: on }).where(eq(schema.companies.id, c.id));
+  await audit(sa, on ? 'Turned on online payments' : 'Turned off online payments', c.id);
+  revalidatePath(`/super/companies/${c.id}`);
+  go(`/super/companies/${c.id}`, on ? 'Online payments are on. The owner can now connect Stripe in Settings > Payments.' : 'Online payments are off. The booking form no longer asks for a card.');
+}
+
 export async function compAction(fd: FormData) {
   const { sa, c } = await managed(Number(fd.get('id')));
   const on = fd.get('on') === '1';

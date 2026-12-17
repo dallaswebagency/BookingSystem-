@@ -12,6 +12,18 @@ import type { CompanyConfig, Extra, Frequency, Modifier, Option, Service, Servic
 import { normalizeCode } from '@/lib/discounts';
 import { companyPlan, featureOn } from '@/lib/platform';
 
+/** Owner asks the platform team to switch on online card payments. Lands in Super admin support and as an email. */
+export async function requestOnlinePaymentsAction() {
+  const { company, user } = await requireAdmin();
+  if (user.role !== 'owner') redirect('/admin/settings/payments?error=' + encodeURIComponent('Only the owner can ask for online payments.'));
+  if (company.onlinePayments) redirect('/admin/settings/payments');
+  const { createTicket } = await import('@/lib/support');
+  await createTicket(company, user, 'Please turn on online payments',
+    `${company.name} would like to take card payments online (save the card at booking, charge after the clean).\n\nTurn it on in Super admin > Companies > ${company.name} > Online payments.`);
+  await logActivity(company.id, user, 'Asked for online payments to be turned on', 'company', company.id);
+  redirect('/admin/settings/payments?requested=1');
+}
+
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30);
 const num = (v: unknown, d = 0) => (v === '' || v === null || v === undefined || Number.isNaN(Number(v)) ? d : Number(v));
 const parse = <T,>(fd: FormData, k: string): T[] => { try { return JSON.parse(String(fd.get(k) ?? '[]')); } catch { return []; } };
@@ -145,6 +157,14 @@ export async function saveSettingsAction(fd: FormData) {
       break;
     }
     case 'payments': {
+      if (!company.onlinePayments) {
+        // Offline only: the owner sets the wording, nothing about cards.
+        const label = String(fd.get('general.cashLabel') ?? '').trim();
+        if (label) settings.general.cashLabel = label.slice(0, 40);
+        settings.general.acceptCash = true;
+        config.payment = { ...config.payment, mode: 'none', note: String(fd.get('paymentNote') ?? '').trim().slice(0, 200) || undefined };
+        break;
+      }
       const before = settings.payment;
       settings.payment = readFlat(fd, 'payment', settings.payment);
       if (!settings.payment.stripeSecretKey) settings.payment.stripeSecretKey = before.stripeSecretKey; // blank field = keep current key

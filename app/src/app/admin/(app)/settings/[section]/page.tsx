@@ -13,7 +13,7 @@ import { brandForCompany } from '@/lib/brand';
 import { LEAD_KINDS } from '@/lib/leads';
 import { WEEKDAYS } from '@/lib/format';
 import { one, type SP } from '@/lib/params';
-import { saveSettingsAction } from '../actions';
+import { saveSettingsAction, requestOnlinePaymentsAction } from '../actions';
 import { createPersonAction, staffRoleAction } from '../../people-actions';
 import { calendarLink } from '@/lib/sign';
 import { listLocations } from '@/lib/locations';
@@ -103,7 +103,9 @@ export default async function SettingsSection({ params, searchParams }: { params
         </Card>
         <Card title="Payment types" sub="How customers can pay when they book.">
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="rounded-xl border border-line p-4"><Toggle name="general.acceptCard" label="Credit card" hint="Card saved at booking, charged when the job is done." on={s.general.acceptCard} /></div>
+            {company.onlinePayments
+              ? <div className="rounded-xl border border-line p-4"><Toggle name="general.acceptCard" label="Credit card" hint="Card saved at booking, charged when the job is done." on={s.general.acceptCard} /></div>
+              : <div className="rounded-xl border border-dashed border-line bg-canvas p-4 text-[13.5px] text-muted"><b className="block text-ink">Credit card: off</b>Online payments aren&apos;t on for your account. <a href="/admin/settings/payments" className="font-semibold text-brand-600 underline">Request them</a></div>}
             <div className="rounded-xl border border-line p-4"><Toggle name="general.acceptCash" label="Cash or cheque" hint="Customer pays the cleaner or by invoice." on={s.general.acceptCash} /></div>
           </div>
           <F name="general.cashLabel" label="Name for cash payments" value={s.general.cashLabel} className="max-w-xs" />
@@ -173,7 +175,28 @@ export default async function SettingsSection({ params, searchParams }: { params
       break;
 
     case 'payments':
-      title = 'Payments'; sub = 'Connect Stripe to save cards when customers book and charge after the job.';
+      title = 'Payments';
+      if (!company.onlinePayments) {
+        sub = 'Customers pay you after the clean, by cash, cheque or e-transfer.';
+        body = <>
+          <Card title="Online card payments" sub="Off">
+            <div className="flex flex-wrap items-start gap-4 rounded-xl bg-canvas p-4">
+              <span className="pill bg-zinc-200 text-zinc-700">Offline payments only</span>
+              <p className="min-w-0 flex-1 text-[14px] text-muted">Your booking form doesn&apos;t ask for a card. Mark jobs paid by hand when the customer pays. Want to save cards when people book and charge after the clean? Ask us to turn on online payments, and we&apos;ll set it up with you.</p>
+            </div>
+            {one(sp.requested) === '1'
+              ? <p className="text-[14px] font-semibold text-emerald-700">Request sent. We&apos;ll get back to you by email, usually within a day.</p>
+              : <button formAction={requestOnlinePaymentsAction} formNoValidate className="btn-primary w-fit">Request online payments</button>}
+          </Card>
+          <Card title="What customers see">
+            <F name="paymentNote" label="Payment note on the booking form" value={c.payment.note && !/card/i.test(c.payment.note) ? c.payment.note : ''} placeholder={`Pay by ${s.general.cashLabel.toLowerCase()} after your clean.`} hint="Shown under the price, for example: Pay by cash, cheque or e-transfer after your clean." />
+            <F name="general.cashLabel" label="Name for offline payments" value={s.general.cashLabel} className="max-w-xs" />
+          </Card>
+          <Save />
+        </>;
+        break;
+      }
+      sub = 'Connect Stripe to save cards when customers book and charge after the job.';
       body = <>
         <Card title="Stripe" sub={s.payment.stripeSecretKey ? `Connected (${s.payment.stripeSecretKey.slice(0, 8)}…${s.payment.stripeSecretKey.slice(-4)})` : 'Not connected. Until you connect, card bookings are saved without a card and you can mark jobs paid by hand.'}>
           <div className="grid gap-3 sm:grid-cols-2">
