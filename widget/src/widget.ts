@@ -18,7 +18,7 @@ interface State {
   postal: { value: string; status: 'idle' | 'ok' | 'bad' | 'invalid'; area?: string };
   month: string; avail: { month: string; now: LocalNow; days: DaySlots[] } | null; availLoading: boolean; availError?: string;
   date?: string; windowId?: string;
-  customer: Omit<Customer, 'postalCode'>; marketing: boolean; terms: boolean; website: string;
+  customer: Omit<Customer, 'postalCode'>; answers: Record<string, string>; marketing: boolean; terms: boolean; website: string;
   errors: Record<string, string>; notice?: string;
   submitting: boolean; result?: BookingResult; payment?: PaymentStep; sumOpen: boolean;
   lastRecurringFreq: string;
@@ -72,7 +72,7 @@ export class BookingWidget {
       },
       postal: { value: '', status: 'idle' },
       month: `${now.getFullYear()}-${pad(now.getMonth() + 1)}`, avail: null, availLoading: false,
-      customer: { firstName: '', lastName: '', email: '', phone: '', address: '', unit: '', city: '', access: 'home', notes: '' },
+      customer: { firstName: '', lastName: '', email: '', phone: '', address: '', unit: '', city: '', access: 'home', notes: '' }, answers: {},
       marketing: false, terms: false, website: '', errors: {}, submitting: false, sumOpen: false, lastRecurringFreq: popular,
       waitlist: false, code: '', codeBusy: false,
       photo: { open: false, shots: [], busy: false, name: '', contact: '', reading: 0 },
@@ -332,21 +332,45 @@ export class BookingWidget {
       <label class="f" for="cb-${id}">${label}</label>
       <input class="inp ${e[id] ? 'err' : ''}" id="cb-${id}" data-field="cu" data-id="${id}" value="${esc(cu[id])}" ${attrs}>
       ${e[id] ? `<p class="err-t">${esc(e[id])}</p>` : ''}</div>`;
+    const fm = this.mode, opt = (k: 'lastName' | 'phone' | 'unit', label: string) => fm(k) === 'optional' ? `${label} (optional)` : label;
     return `<h2>Where should we come?</h2><p class="lede">We use these only to confirm and look after your booking.</p>
       <div class="row two">
-        ${f('firstName', 'First name', 'autocomplete="given-name"')}${f('lastName', 'Last name', 'autocomplete="family-name"')}
-        ${f('email', 'Email', 'type="email" autocomplete="email" inputmode="email"')}${f('phone', 'Mobile phone', 'type="tel" autocomplete="tel" inputmode="tel"')}
+        ${f('firstName', 'First name', 'autocomplete="given-name"', fm('lastName') === 'hidden')}${fm('lastName') !== 'hidden' ? f('lastName', opt('lastName', 'Last name'), 'autocomplete="family-name"') : ''}
+        ${f('email', 'Email', 'type="email" autocomplete="email" inputmode="email"', fm('phone') === 'hidden')}${fm('phone') !== 'hidden' ? f('phone', opt('phone', 'Mobile phone'), 'type="tel" autocomplete="tel" inputmode="tel"') : ''}
         ${f('address', 'Street address', 'autocomplete="address-line1"', true)}
-        ${f('unit', 'Unit or suite (optional)', 'autocomplete="address-line2"')}${f('city', 'City', 'autocomplete="address-level2"')}
+        ${fm('unit') !== 'hidden' ? f('unit', opt('unit', 'Unit or suite'), 'autocomplete="address-line2"') : ''}${f('city', 'City', 'autocomplete="address-level2"', fm('unit') === 'hidden')}
       </div>
       <p class="hint" style="margin-top:10px">Postal code ${esc(normalizePostal(s.postal.value).replace(/^(.{3})(.{3})$/, '$1 $2'))}. <button class="link" data-act="goto" data-id="0">Change</button></p>
-      <h3>How do we get in?</h3>
+      ${fm('access') !== 'hidden' ? `<h3>How do we get in?</h3>
       <select class="inp" id="cb-access" data-field="cu" data-id="access" style="max-width:420px">
         ${[['home', "Someone will be home"], ['key', 'I will leave a key'], ['code', 'Door or lockbox code'], ['concierge', 'Concierge or building manager']].map(([v, l]) => `<option value="${v}" ${cu.access === v ? 'selected' : ''}>${l}</option>`).join('')}
-      </select>
-      <div style="margin-top:12px"><label class="f" for="cb-notes">Notes for your cleaner (optional)</label>
-      <textarea class="inp" id="cb-notes" data-field="cu" data-id="notes" placeholder="Parking, pets, rooms to skip, where the key is">${esc(cu.notes)}</textarea></div>
+      </select>` : ''}
+      ${this.vQuestions()}
+      ${fm('notes') !== 'hidden' ? `<div style="margin-top:12px"><label class="f" for="cb-notes">${esc(this.config.form?.notesLabel || 'Notes for your cleaner')}${fm('notes') === 'optional' ? ' (optional)' : ''}</label>
+      <textarea class="inp ${e.notes ? 'err' : ''}" id="cb-notes" data-field="cu" data-id="notes" placeholder="Parking, pets, rooms to skip, where the key is">${esc(cu.notes)}</textarea>${e.notes ? `<p class="err-t">${esc(e.notes)}</p>` : ''}</div>` : ''}
       <div class="hp" aria-hidden="true"><label>Website<input tabindex="-1" autocomplete="off" data-field="hp" value="${esc(s.website)}"></label></div>`;
+  }
+
+  /** Field visibility from Settings > Form fields. First name, email, address and city are always required. */
+  private mode = (k: 'lastName' | 'phone' | 'unit' | 'access' | 'notes'): 'required' | 'optional' | 'hidden' => {
+    const def = { lastName: 'required', phone: 'required', unit: 'optional', access: 'optional', notes: 'optional' } as const;
+    return this.config.form?.[k] ?? def[k];
+  };
+  private questions() { return (this.config.form?.questions ?? []).filter((q) => q.label?.trim()); }
+  private vQuestions() {
+    const qs = this.questions();
+    if (!qs.length) return '';
+    const s = this.s, e = s.errors;
+    return `<h3>A few questions</h3><div class="qs">${qs.map((q) => {
+      const id = `cb-q-${q.id}`, v = s.answers[q.id] ?? '', err = e[`q:${q.id}`];
+      const label = `<label class="f" for="${id}">${esc(q.label)}${q.required ? '' : ' (optional)'}</label>`;
+      const help = q.help ? `<p class="hint" style="margin:4px 0 0">${esc(q.help)}</p>` : '';
+      const ctl = q.type === 'textarea' ? `<textarea class="inp ${err ? 'err' : ''}" id="${id}" data-field="ans" data-id="${esc(q.id)}">${esc(v)}</textarea>`
+        : q.type === 'select' ? `<select class="inp ${err ? 'err' : ''}" id="${id}" data-field="ans" data-id="${esc(q.id)}"><option value="">Choose one</option>${(q.options ?? []).map((o) => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`
+        : q.type === 'yesno' ? `<div class="seg yn" role="group" aria-label="${esc(q.label)}">${['Yes', 'No'].map((o) => `<button class="card segb" data-act="ans" data-id="${esc(q.id)}" data-v="${o}" aria-pressed="${v === o}"><b>${o}</b></button>`).join('')}</div>`
+        : `<input class="inp ${err ? 'err' : ''}" id="${id}" data-field="ans" data-id="${esc(q.id)}" value="${esc(v)}">`;
+      return `<div class="q">${q.type === 'yesno' ? `<span class="f">${esc(q.label)}${q.required ? '' : ' (optional)'}</span>` : label}${ctl}${help}${err ? `<p class="err-t">${esc(err)}</p>` : ''}</div>`;
+    }).join('')}</div>`;
   }
 
   private vReview() {
@@ -368,7 +392,8 @@ export class BookingWidget {
         ${row('Extras', extras.length ? esc(extras.join(', ')) : 'None', 1)}
         ${row('When', `${esc(fmtDate(s.date!))}, arrive ${esc(fmtRange(win.start, win.end))}`, 2)}
         ${row('Where', `${esc(cu.address)}${cu.unit ? `, ${esc(cu.unit)}` : ''}, ${esc(cu.city)}`, 3)}
-        ${row('Contact', `${esc(cu.firstName)} ${esc(cu.lastName)}, ${esc(cu.email)}, ${esc(cu.phone)}`, 3)}
+        ${row('Contact', [`${cu.firstName} ${cu.lastName}`.trim(), cu.email, cu.phone].filter(Boolean).map(esc).join(', '), 3)}
+        ${this.questions().filter((q) => s.answers[q.id]).map((q) => row(esc(q.label), esc(s.answers[q.id]), 3)).join('')}
       </dl>
       ${this.adapter.checkCode && this.growth.codes !== false ? `<div class="codebox"><label class="f" for="cb-code">Promo code or gift card</label>
         <div class="postal"><input class="inp ${s.codeError ? 'err' : ''}" id="cb-code" data-field="code" value="${esc(s.code)}" placeholder="CODE" autocomplete="off">
@@ -412,12 +437,17 @@ export class BookingWidget {
   private canBook() { return this.canContinue() && this.s.terms && !!this.s.date && !!this.s.windowId; }
   private validateCustomer(): Record<string, string> {
     const c = this.s.customer, e: Record<string, string> = {};
+    const m = this.mode;
     if (!c.firstName.trim()) e.firstName = 'Please add your first name.';
-    if (!c.lastName.trim()) e.lastName = 'Please add your last name.';
+    if (m('lastName') === 'required' && !c.lastName.trim()) e.lastName = 'Please add your last name.';
     if (!EMAIL_RE.test(c.email.trim())) e.email = 'Please enter a valid email, like name@example.com.';
-    if (c.phone.replace(/\D/g, '').length < 10) e.phone = 'Please enter a 10-digit phone number.';
+    const digits = c.phone.replace(/\D/g, '').length;
+    if (m('phone') === 'required' ? digits < 10 : m('phone') === 'optional' && digits > 0 && digits < 10) e.phone = 'Please enter a 10-digit phone number.';
     if (c.address.trim().length < 4) e.address = 'Please add your street address.';
     if (!c.city.trim()) e.city = 'Please add your city.';
+    if (m('unit') === 'required' && !c.unit?.trim()) e.unit = 'Please add your unit or suite.';
+    if (m('notes') === 'required' && !c.notes?.trim()) e.notes = 'Please add a note for your cleaner.';
+    for (const q of this.questions()) if (q.required && !(this.s.answers[q.id] ?? '').trim()) e[`q:${q.id}`] = 'Please answer this question.';
     return e;
   }
 
@@ -472,6 +502,7 @@ export class BookingWidget {
       case 'next': return this.next();
       case 'back': this.go(s.step - 1); return;
       case 'goto': if (Number(id) < s.step) this.go(Number(id)); return;
+      case 'ans': s.answers[id] = t.dataset.v ?? ''; delete s.errors[`q:${id}`]; this.saveDraft(); this.render(); return;
       case 'toggle-sum': s.sumOpen = !s.sumOpen; break;
       case 'book': this.book(); return;
       case 'restart': this.idemKey = (globalThis.crypto?.randomUUID?.() ?? String(Date.now())); s.result = undefined; s.date = s.windowId = undefined; s.terms = false; s.avail = null; this.go(0); return;
@@ -497,6 +528,7 @@ export class BookingWidget {
         this.pingLead();
         return;
       }
+      case 'ans': s.answers[t.dataset.id!] = t.value; if (s.errors[`q:${t.dataset.id}`] && t.value.trim()) { delete s.errors[`q:${t.dataset.id}`]; } this.refreshNav(); return;
       case 'hp': s.website = t.value; return;
       case 'ph-name': s.photo.name = t.value; return;
       case 'ph-contact': s.photo.contact = t.value; return;
@@ -510,6 +542,7 @@ export class BookingWidget {
       case 'sqft': s.sel.sqftBandId = t.value; break;
       case 'photos': if (t.files?.length) this.readPhotos(t.files); return;
       case 'mod': s.sel.modifiers = t.checked ? [...new Set([...s.sel.modifiers, t.dataset.id!])] : s.sel.modifiers.filter((m) => m !== t.dataset.id); break;
+      case 'ans': s.answers[t.dataset.id!] = t.value; if (t.value.trim()) delete s.errors[`q:${t.dataset.id}`]; this.refreshNav(); if (t.tagName === 'SELECT') break; return;
       case 'terms': s.terms = t.checked; break;
       case 'marketing': s.marketing = t.checked; break;
       case 'cu':
@@ -663,6 +696,7 @@ export class BookingWidget {
       const res = await this.adapter.createBooking({
         selection: { ...s.sel, postalCode: s.postal.value }, date: s.date!, windowId: s.windowId!,
         customer: { ...s.customer, postalCode: s.postal.value }, consent: { terms: true, marketing: s.marketing },
+        answers: this.questions().map((q) => ({ id: q.id, value: (s.answers[q.id] ?? '').trim() })).filter((a) => a.value),
         idempotencyKey: this.idemKey, source: { url: location.href, referrer: document.referrer || undefined, utm }, website: s.website,
         sessionKey: this.idemKey, waitlist: s.waitlist || undefined, referralCode: s.referral,
         couponCode: s.codeResult && s.codeResult.kind !== 'gift' ? s.codeResult.code : undefined, giftCardCode: s.codeResult?.kind === 'gift' ? s.codeResult.code : undefined,

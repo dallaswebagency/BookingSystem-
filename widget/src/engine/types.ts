@@ -31,7 +31,13 @@ export interface CompanyConfig {
   schedule: { windows: Window[]; workingDays: number[]; crews: number; leadHours: number; maxDaysAhead: number; blockedDates: string[] };
   payment: { mode: 'after_job' | 'deposit' | 'at_booking' | 'none'; depositBps?: number; note?: string };
   policies?: { included?: string[]; notIncluded?: string[]; cancellation?: string };
+  /** Which optional contact fields show on the form, plus the company's own questions. Missing = the old fixed form. */
+  form?: FormSettings;
 }
+
+export type FieldMode = 'required' | 'optional' | 'hidden';
+export interface FormQuestion { id: string; label: string; type: 'text' | 'textarea' | 'select' | 'yesno'; options?: string[]; required?: boolean; help?: string }
+export interface FormSettings { lastName?: FieldMode; phone?: FieldMode; unit?: FieldMode; access?: FieldMode; notes?: FieldMode; notesLabel?: string; questions?: FormQuestion[] }
 
 export interface Selection {
   postalCode: string; serviceId: string; bedrooms: number; bathrooms: number;

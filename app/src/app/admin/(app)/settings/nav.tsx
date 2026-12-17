@@ -7,7 +7,7 @@ const ICONS: Record<string, IconName> = {
   general: 'settings', scheduling: 'clock', cancellation: 'ban', payments: 'card', providers: 'briefcase', locations: 'pin',
   services: 'sparkle', frequencies: 'history', home: 'home', extras: 'plus', areas: 'flag', checklists: 'list',
   marketing: 'megaphone', leads: 'bell', winback: 'heart', memberships: 'user', photos: 'eye', customers: 'star',
-  emails: 'mail', notifications: 'chat', sms: 'phone', form: 'globe', staff: 'users', calendar: 'calendar',
+  emails: 'mail', notifications: 'chat', sms: 'phone', fields: 'list', form: 'globe', staff: 'users', calendar: 'calendar',
 };
 
 /** Settings menu: a sticky panel on a laptop; on a phone a full-page list, then each section with a back link (see .settings-shell in globals.css). */

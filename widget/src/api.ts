@@ -6,8 +6,9 @@ export interface Customer {
   address: string; unit?: string; city: string; postalCode: string;
   access: 'home' | 'key' | 'code' | 'concierge'; notes?: string;
 }
+export interface BookingAnswer { id: string; value: string }
 export interface BookingRequest {
-  selection: Selection; date: string; windowId: string; customer: Customer;
+  selection: Selection; date: string; windowId: string; customer: Customer; answers?: BookingAnswer[];
   consent: { terms: true; marketing: boolean }; idempotencyKey: string;
   source: { url: string; referrer?: string; utm?: Record<string, string> };
   website?: string; // honeypot, must stay empty

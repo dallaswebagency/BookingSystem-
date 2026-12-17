@@ -5,6 +5,7 @@ import { cookies } from 'next/headers';
 import { and, desc, eq, isNotNull } from 'drizzle-orm';
 import { getDb, schema } from '@/db';
 import { requireAdmin } from '@/lib/auth';
+import { withDefaults } from '@/lib/settings';
 import { logActivity } from '@/lib/log';
 import { sendReply, markRead } from '@/lib/inbox';
 import { joinMembership, cancelMembership } from '@/lib/memberships';
@@ -92,4 +93,14 @@ export async function syncCalendarsAction() {
   const r = await syncAllCalendars(company);
   await refreshBusy(company, true);
   go('/admin/settings/calendar', `Synced. ${r.created} added, ${r.updated} updated, ${r.deleted} removed${r.errors ? `, ${r.errors} errors (see below)` : ''}.`);
+}
+
+/** Closes the dashboard setup checklist for this company. */
+export async function dismissSetupAction() {
+  const { company } = await requireAdmin();
+  const db = await getDb();
+  const settings = withDefaults(company.settings);
+  settings.onboarding = { ...settings.onboarding, dismissed: true };
+  await db.update(schema.companies).set({ settings }).where(eq(schema.companies.id, company.id));
+  revalidatePath('/admin');
 }

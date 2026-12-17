@@ -404,6 +404,51 @@ export default async function SettingsSection({ params, searchParams }: { params
       </Card><Save /></>;
       break;
 
+    case 'fields': {
+      title = 'Form fields'; sub = 'Every field on your booking form. Choose which ones customers fill in, and add your own questions.';
+      const f = c.form ?? {};
+      const Mode = ({ name, label, hint, value, modes }: { name: string; label: string; hint: string; value: string; modes: [string, string][] }) => (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line py-3 first:border-t-0 first:pt-0">
+          <div className="min-w-0"><b className="block text-[14.5px]">{label}</b><span className="text-[13px] text-muted">{hint}</span></div>
+          <select name={name} defaultValue={value} className="input w-auto">{modes.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+        </div>
+      );
+      const all: [string, string][] = [['required', 'Required'], ['optional', 'Optional'], ['hidden', 'Hidden']];
+      const always = (label: string, hint: string) => (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line py-3 first:border-t-0 first:pt-0">
+          <div className="min-w-0"><b className="block text-[14.5px]">{label}</b><span className="text-[13px] text-muted">{hint}</span></div>
+          <span className="pill bg-canvas text-muted">Always required</span>
+        </div>
+      );
+      body = <>
+        <Card title="Step 1 to 3" sub="Home details, extras and date are set in Industry & form and Scheduling.">
+          <p className="text-[14px] text-muted">Postal code, service, home type, bedrooms, bathrooms, home size, frequency, extras and arrival time always show. Edit their choices and prices under <a href="/admin/settings/services" className="font-semibold text-brand-700 underline">Services & pricing</a>, <a href="/admin/settings/home" className="font-semibold text-brand-700 underline">Rooms & home size</a> and <a href="/admin/settings/extras" className="font-semibold text-brand-700 underline">Extras & options</a>.</p>
+        </Card>
+        <Card title="Step 4: Customer details" sub="What customers fill in before they book.">
+          {always('First name', 'Used in every email and text.')}
+          <Mode name="f_lastName" label="Last name" hint="Helps your team tell customers apart." value={f.lastName ?? 'required'} modes={all} />
+          {always('Email', 'Where the confirmation and receipts go.')}
+          <Mode name="f_phone" label="Mobile phone" hint="Needed for text reminders and on-the-way messages." value={f.phone ?? 'required'} modes={all} />
+          {always('Street address and city', 'Where the clean happens.')}
+          <Mode name="f_unit" label="Unit or suite" hint="Apartment or suite number." value={f.unit ?? 'optional'} modes={all} />
+          <Mode name="f_access" label="How do we get in?" hint="Someone home, key, lockbox code or concierge." value={f.access ?? 'optional'} modes={[['optional', 'Shown'], ['hidden', 'Hidden']]} />
+          <Mode name="f_notes" label="Notes for your cleaner" hint="A free text box for parking, pets and so on." value={f.notes ?? 'optional'} modes={all} />
+          <label className="mt-3 block max-w-md"><span className="label">Label for the notes box</span><input name="f_notesLabel" defaultValue={f.notesLabel ?? ''} placeholder="Notes for your cleaner" className="input" /></label>
+        </Card>
+        <Card title="Your own questions" sub="Shown after the contact details. Answers appear on the booking, the cleaner's job and the review step.">
+          <ListEditor name="questions" addLabel="Add question" layout="cards" initial={(f.questions ?? []).map((q) => ({ id: q.id, label: q.label, type: q.type, options: (q.options ?? []).join('\n'), required: !!q.required, help: q.help ?? '' }))}
+            blank={{ id: '', label: '', type: 'text', options: '', required: false, help: '' }}
+            columns={[{ key: 'label', label: 'Question', width: 'wide', placeholder: 'Do you have pets?' },
+              { key: 'type', label: 'Answer type', type: 'select', width: '170px', options: [{ value: 'text', label: 'Short text' }, { value: 'textarea', label: 'Long text' }, { value: 'select', label: 'Dropdown' }, { value: 'yesno', label: 'Yes or no' }] },
+              { key: 'required', label: 'Required', type: 'checkbox', width: '80px' },
+              { key: 'help', label: 'Help text (optional)', width: 'wide' },
+              { key: 'options', label: 'Dropdown choices, one per line', type: 'textarea' }]} />
+          <p className="mt-2 text-[13px] text-muted">Dropdown choices are only used when the answer type is Dropdown.</p>
+        </Card>
+        <Save />
+      </>;
+      break;
+    }
     case 'form': {
       title = 'Booking form & embed code'; sub = 'Put your booking form on any website: WordPress, Wix, Squarespace, Webflow, Shopify, or plain HTML.';
       const embed = `<div id="cleanbook" data-company="${company.key}" data-api="${appUrl}"></div>\n<script src="${appUrl}/widget.js" async></script>`;

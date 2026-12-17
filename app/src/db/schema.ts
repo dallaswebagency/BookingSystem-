@@ -75,6 +75,7 @@ export const users = pgTable('users', {
   locationId: integer('location_id'), // providers and staff can belong to one location; null = all
   note: text('note').notNull().default(''),
   profile: jsonb('profile').$type<ProviderProfile & CustomerProfile>().notNull().default({}),
+  twoFactor: jsonb('two_factor').$type<{ secret: string; backup: string[]; enabledAt: string } | null>(),
   inviteToken: text('invite_token'),
   inviteExpires: timestamp('invite_expires', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -96,6 +97,8 @@ export interface BookingFlags {
   couponCode?: string; couponCents?: number; dailyDiscountCents?: number; giftCardCode?: string; giftCardCents?: number; creditCents?: number; tipCents?: number;
   quoteToken?: string; quoteSentAt?: string; onTheWayAt?: string; etaMinutes?: number; skipped?: boolean; checklistId?: string; providerBonusCents?: number; cardLinkSentAt?: string;
   memberCents?: number; locationAdjustCents?: number; rateReminderAt?: string; photoQuoteId?: number;
+  /** Answers to the company's own form questions, with the question text as it was when they booked. */
+  answers?: { q: string; a: string }[];
 }
 
 export const recurringSeries = pgTable('recurring_series', {
@@ -432,6 +435,7 @@ export const superAdmins = pgTable('super_admins', {
   inviteExpires: timestamp('invite_expires', { withTimezone: true }),
   active: boolean('active').notNull().default(true),
   lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
+  twoFactor: jsonb('two_factor').$type<{ secret: string; backup: string[]; enabledAt: string } | null>(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 export type SuperAdmin = typeof superAdmins.$inferSelect;
@@ -515,4 +519,15 @@ export const announcements = pgTable('announcements', {
   agencyId: integer('agency_id'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   endsAt: timestamp('ends_at', { withTimezone: true }),
+});
+
+/** Server errors, grouped by message and page, for the platform console's Health page. */
+export const errorLog = pgTable('error_log', {
+  id: serial('id').primaryKey(),
+  message: text('message').notNull(),
+  path: text('path').notNull().default(''),
+  digest: text('digest'),
+  count: integer('count').notNull().default(1),
+  firstAt: timestamp('first_at', { withTimezone: true }).notNull().defaultNow(),
+  lastAt: timestamp('last_at', { withTimezone: true }).notNull().defaultNow(),
 });

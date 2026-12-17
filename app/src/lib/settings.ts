@@ -85,6 +85,8 @@ export interface CompanySettings {
     plans: { id: string; name: string; monthly: number; discountPct: number; perks: string }[];
   };
   photoQuotes: { enabled: boolean; useAi: boolean; maxPhotos: number };
+  /** Setup checklist on the dashboard: which settings pages the owner has saved, and whether they closed it. */
+  onboarding: { dismissed: boolean; done: string[] };
   /** How emails look: designed HTML emails in your own colours, logo and footer. */
   emailBrand: {
     html: boolean; fromName: string; logoUrl: string; logoWidth: number; header: 'logo' | 'band' | 'centered';
@@ -146,6 +148,7 @@ export const DEFAULT_SETTINGS: CompanySettings = {
     ],
   },
   photoQuotes: { enabled: true, useAi: true, maxPhotos: 6 },
+  onboarding: { dismissed: false, done: [] },
   emailBrand: {
     html: true, fromName: '', logoUrl: '', logoWidth: 160, header: 'logo', brandColor: '', buttonColor: '', buttonShape: 'rounded', background: '#f4f7f6', font: 'system',
     signature: 'The {{company_name}} team', footerText: '', address: '', website: '', facebook: '', instagram: '', google: '', showPoweredBy: true,

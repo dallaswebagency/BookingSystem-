@@ -62,6 +62,7 @@ export default async function ProJob({ params, searchParams }: { params: Promise
             </dl>
             {c.profile.homeNotes && <p className="mt-3 rounded-lg bg-sky-50 px-3 py-2"><b>Home notes:</b> {c.profile.homeNotes}</p>}
             {(b.customerNote || b.providerNote) && <div className="mt-3 space-y-2">{b.customerNote && <p className="rounded-lg bg-canvas px-3 py-2"><b>Customer:</b> {b.customerNote}</p>}{b.providerNote && <p className="rounded-lg bg-amber-50 px-3 py-2"><b>Office:</b> {b.providerNote}</p>}</div>}
+            {!!b.flags.answers?.length && <dl className="mt-3 grid gap-x-4 gap-y-1.5 rounded-lg border border-line px-3 py-2.5 text-[14px] sm:grid-cols-[minmax(0,40%)_1fr]">{b.flags.answers.map((x, i) => <div key={i} className="contents"><dt className="text-muted">{x.q}</dt><dd className="font-medium">{x.a}</dd></div>)}</dl>}
           </section>
 
           {checklist && (

@@ -33,6 +33,7 @@ export default async function Customers({ searchParams }: { searchParams: SP }) 
     <>
       <Flash msg={one(sp.msg) || undefined} error={one(sp.error) || undefined} />
       <PageHeader title="Customers" sub="Everyone who has booked or been added. Open a customer to see their bookings, notes, credit and account." actions={<>
+        <Link href="/admin/customers/import" className="btn-ghost">Import CSV</Link>
         <a href="/admin/export/customers" className="btn-ghost">Export CSV</a>
         <Link href="/admin/customers/new" className="btn-primary">Add customer</Link>
       </>} />

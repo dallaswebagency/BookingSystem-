@@ -8,6 +8,7 @@ import { providersOf } from '@/lib/schedule';
 import { Calendar, rangeFor, type View } from '@/components/Calendar';
 import { Stat, Flash } from '@/components/ui';
 import { Icon } from '@/components/Icon';
+import { SetupChecklist } from '@/components/SetupChecklist';
 import { moneyFor, addDays } from '@/lib/format';
 import { many, one, type SP } from '@/lib/params';
 
@@ -77,6 +78,7 @@ export default async function Dashboard({ searchParams }: { searchParams: SP }) 
           <Link href="/admin/reports" className="btn bg-ink py-2.5 text-white hover:bg-black"><Icon name="chart" className="size-4" />Reports</Link>
         </div>
       </div>
+      {user.role === 'owner' && <SetupChecklist company={company} settings={settings} />}
       <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Stat label="Today's jobs" value={Number(stats.todayCount)} href="/admin/bookings?folder=today" />
         <Stat label="Upcoming" value={Number(stats.upcoming)} href="/admin/bookings?folder=upcoming" />

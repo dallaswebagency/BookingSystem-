@@ -89,6 +89,7 @@ export default async function BookingDetail({ params, searchParams }: { params: 
               </div>
             </dl>
             {b.customerNote && <div className="mt-3 rounded-lg bg-canvas px-3 py-2"><span className="text-muted">Customer note:</span> {b.customerNote}</div>}
+            {!!b.flags.answers?.length && <dl className="mt-3 grid gap-x-4 gap-y-1.5 rounded-lg border border-line px-3 py-2.5 text-[14px] sm:grid-cols-[minmax(0,40%)_1fr]">{b.flags.answers.map((x, i) => <div key={i} className="contents"><dt className="text-muted">{x.q}</dt><dd className="font-medium">{x.a}</dd></div>)}</dl>}
             {b.status === 'cancelled' && <div className="mt-3 rounded-lg bg-zinc-100 px-3 py-2">Cancelled {b.cancelledAt?.toLocaleString()}: {b.cancelReason}{b.cancelFeeCents ? `, fee ${fmt(b.cancelFeeCents)}` : ''}</div>}
           </section>
 

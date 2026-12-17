@@ -64,6 +64,7 @@ export default async function SuperLayout({ children }: { children: React.ReactN
             <S>Team</S>
             <SideLink href="/super/admins" icon="users">Admins</SideLink>
             <SideLink href="/super/activity" icon="history">Activity</SideLink>
+            <SideLink href="/super/security" icon="lock">Login security</SideLink>
           </nav>
         </Suspense>
         <div className="flex items-center gap-3 border-t border-white/10 px-4 py-3.5">
@@ -111,6 +112,7 @@ export default async function SuperLayout({ children }: { children: React.ReactN
               <SheetLink href="/super" icon="grid" label="All companies" />
               <SheetLink href="/super/companies/new" icon="plus" label="Add company" />
               <SheetLink href="/super/health" icon="heart" label="Usage health" />
+              <SheetLink href="/super/security" icon="lock" label="Login security" />
               {platform && <SheetLink href="/super/agencies" icon="briefcase" label="Agencies" />}
             </SheetGroup>
             {platform && <SheetGroup title="Money">

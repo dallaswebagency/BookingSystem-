@@ -6,13 +6,13 @@ import { Icon } from './Icon';
 const FOLDERS: Record<string, string> = { today: 'Today', upcoming: 'Upcoming', unassigned: 'Unassigned', history: 'Job history', cancelled: 'Cancellations', drafts: 'Drafts' };
 const PAGES: [string, string][] = [
   ['/admin/bookings/new', 'New booking'], ['/admin/bookings/', 'Booking'], ['/admin/charges', 'Booking charges'], ['/admin/invoices', 'Invoices'], ['/admin/inbox', 'Text inbox'],
-  ['/admin/leads', 'Leads'], ['/admin/customers/new', 'New customer'], ['/admin/customers/', 'Customer'], ['/admin/customers', 'Customers'], ['/admin/providers', 'Providers'],
+  ['/admin/leads', 'Leads'], ['/admin/customers/new', 'New customer'], ['/admin/customers/import', 'Import customers'], ['/admin/customers/', 'Customer'], ['/admin/customers', 'Customers'], ['/admin/providers', 'Providers'],
   ['/admin/marketing', 'Marketing'], ['/admin/reports', 'Reports'], ['/admin/reviews', 'Ratings'], ['/admin/logs', 'Logs'], ['/admin/settings', 'Settings'],
-  ['/admin/billing', 'Billing'], ['/admin/help', 'Help'], ['/admin/search', 'Search'], ['/admin/calendar', 'Calendar'],
+  ['/admin/billing', 'Billing'], ['/admin/security', 'Login security'], ['/admin/help', 'Help'], ['/admin/search', 'Search'], ['/admin/calendar', 'Calendar'],
 ];
 
 const SUPER_PAGES: [string, string][] = [
-  ['/super/companies/new', 'Add company'], ['/super/companies/', 'Company'], ['/super/revenue', 'Revenue'], ['/super/health', 'Usage health'],
+  ['/super/companies/new', 'Add company'], ['/super/companies/', 'Company'], ['/super/revenue', 'Revenue'], ['/super/health', 'Usage health'], ['/super/security', 'Login security'],
   ['/super/support', 'Support inbox'], ['/super/announcements', 'Announcements'], ['/super/plans', 'Plans'], ['/super/agencies', 'Agencies'],
   ['/super/admins', 'Admins'], ['/super/activity', 'Activity'],
 ];

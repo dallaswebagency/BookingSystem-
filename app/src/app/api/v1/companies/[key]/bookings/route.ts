@@ -7,7 +7,7 @@ import { eq } from 'drizzle-orm';
 import type { Selection } from '@engine/types.ts';
 
 interface Body {
-  selection: Selection; date: string; windowId: string;
+  selection: Selection; date: string; windowId: string; answers?: { id: string; value: string }[];
   customer: { firstName: string; lastName: string; email: string; phone: string; address: string; unit?: string; city: string; postalCode: string; access: string; notes?: string };
   consent: { terms: boolean; marketing: boolean }; idempotencyKey: string; source?: { url: string; referrer?: string; utm?: Record<string, string> };
   website?: string; waitlist?: boolean; photoQuoteToken?: string; couponCode?: string; giftCardCode?: string; referralCode?: string; sessionKey?: string;
@@ -26,14 +26,26 @@ export async function POST(req: Request, { params }: { params: Promise<{ key: st
     if (body.website) return apiError('invalid_customer', 'Please try again.', 422, headers); // honeypot
     const c = body.customer ?? ({} as Body['customer']);
     const email = String(c.email ?? '').trim();
-    if (!c.firstName?.trim() || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || !c.phone?.trim() || !c.address?.trim() || !c.city?.trim())
-      return apiError('invalid_customer', 'Please fill in your name, email, phone and address.', 422, headers);
+    const form = company.config.form ?? {};
+    const phoneNeeded = (form.phone ?? 'required') === 'required';
+    if (!c.firstName?.trim() || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || (phoneNeeded && !c.phone?.trim()) || !c.address?.trim() || !c.city?.trim())
+      return apiError('invalid_customer', phoneNeeded ? 'Please fill in your name, email, phone and address.' : 'Please fill in your name, email and address.', 422, headers);
+    // Only answers to questions this company actually asks are kept, each trimmed to a sensible length.
+    const given = new Map((Array.isArray(body.answers) ? body.answers : []).map((a) => [String(a?.id ?? ''), String(a?.value ?? '').trim().slice(0, 1000)]));
+    const answers: { q: string; a: string }[] = [];
+    for (const q of form.questions ?? []) {
+      let v = given.get(q.id) ?? '';
+      if (q.type === 'select' && v && !(q.options ?? []).includes(v)) v = '';
+      if (q.type === 'yesno' && v && v !== 'Yes' && v !== 'No') v = '';
+      if (q.required && !v) return apiError('invalid_customer', `Please answer: ${q.label}`, 422, headers);
+      if (v) answers.push({ q: q.label, a: v });
+    }
     if (!body.consent?.terms) return apiError('invalid_customer', 'Please accept the terms.', 422, headers);
 
     const { booking, created } = await createBooking(company, {
-      customer: { firstName: c.firstName, lastName: c.lastName ?? '', email, phone: c.phone, address: { line1: c.address, unit: c.unit, city: c.city, postalCode: c.postalCode || body.selection.postalCode } },
+      customer: { firstName: c.firstName, lastName: c.lastName ?? '', email, phone: c.phone ?? '', address: { line1: c.address, unit: c.unit, city: c.city, postalCode: c.postalCode || body.selection.postalCode } },
       selection: body.selection, date: body.date, windowId: body.windowId, access: c.access, customerNote: c.notes ?? '',
-      flags: body.waitlist ? { waitlist: true } : {}, idempotencyKey: body.idempotencyKey,
+      flags: { ...(body.waitlist ? { waitlist: true } : {}), ...(answers.length ? { answers } : {}) }, idempotencyKey: body.idempotencyKey,
       couponCode: body.couponCode, giftCardCode: body.giftCardCode, referralCode: body.referralCode, sessionKey: body.sessionKey,
       source: { channel: 'form', url: body.source?.url, referrer: body.source?.referrer, utm: body.source?.utm },
     }, null);

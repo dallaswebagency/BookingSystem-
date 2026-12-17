@@ -24,6 +24,9 @@ button{cursor:pointer}
 .rail .r-done button:hover .dot{box-shadow:0 0 0 5px color-mix(in srgb,var(--brand) 16%,transparent)}
 .rail .r-now .dot{border-color:var(--brand);color:var(--brand);box-shadow:0 0 0 5px color-mix(in srgb,var(--brand) 14%,transparent)}
 .rail .r-now .nm,.rail .r-done .nm{color:var(--ink)}
+.qs{display:grid;gap:14px}
+.q .inp{margin-top:0}
+.seg.yn{max-width:260px;grid-template-columns:1fr 1fr}
 .railm{display:none;margin:12px 0 0;font-size:13.5px;color:var(--muted)}
 .railm b{color:var(--brand);font-weight:700;margin-right:6px}
 .body{display:grid;grid-template-columns:minmax(0,1fr)}

@@ -225,6 +225,24 @@ export async function saveSettingsAction(fd: FormData) {
       settings.leads.steps = steps;
       break;
     }
+    case 'fields': {
+      const m = (k: string, allowed: string[], def: string) => { const v = String(fd.get(k) ?? def); return (allowed.includes(v) ? v : def) as 'required' | 'optional' | 'hidden'; };
+      const all = ['required', 'optional', 'hidden'];
+      const rows = parse<{ id?: string; label: string; type: string; options: string; required: boolean; help: string }>(fd, 'questions').filter((q) => q.label?.trim());
+      const questions = ids(rows, (q) => q.label).map((q) => {
+        const type = (['text', 'textarea', 'select', 'yesno'].includes(q.type) ? q.type : 'text') as 'text' | 'textarea' | 'select' | 'yesno';
+        const options = type === 'select' ? String(q.options ?? '').split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 30) : undefined;
+        return { id: q.id!, label: q.label.trim().slice(0, 200), type, ...(options?.length ? { options } : {}), ...(q.required ? { required: true } : {}), ...(q.help?.trim() ? { help: q.help.trim().slice(0, 200) } : {}) };
+      });
+      const bad = questions.find((q) => q.type === 'select' && !q.options?.length);
+      if (bad) { error = `Add at least one dropdown choice for "${bad.label}".`; break; }
+      config.form = {
+        lastName: m('f_lastName', all, 'required'), phone: m('f_phone', all, 'required'), unit: m('f_unit', all, 'optional'),
+        access: m('f_access', ['optional', 'hidden'], 'optional'), notes: m('f_notes', all, 'optional'),
+        notesLabel: String(fd.get('f_notesLabel') ?? '').trim().slice(0, 80) || undefined, questions,
+      };
+      break;
+    }
     case 'checklists': {
       const rows = parse<{ id?: string; name: string; serviceIds: string[]; items: string }>(fd, 'checklists').filter((c) => c.name?.trim());
       settings.checklists = ids(rows, (c) => c.name).map((c) => ({
@@ -255,6 +273,7 @@ export async function saveSettingsAction(fd: FormData) {
     default: redirect('/admin/settings');
   }
   if (error) redirect(`${back}?error=${encodeURIComponent(error)}`);
+  settings.onboarding = { ...settings.onboarding, done: [...new Set([...(settings.onboarding?.done ?? []), section])] };
   const db = await getDb();
   await db.update(schema.companies).set({ settings, config, allowedOrigins, name: config.company.name }).where(eq(schema.companies.id, company.id));
   await logActivity(company.id, user, 'Changed settings', 'settings', company.id, { section });

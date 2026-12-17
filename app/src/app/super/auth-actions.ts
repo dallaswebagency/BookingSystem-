@@ -6,6 +6,7 @@ import { and, eq, gt } from 'drizzle-orm';
 import { getDb, schema } from '@/db';
 import { checkPassword, hashPassword } from '@/lib/auth';
 import { rateLimited } from '@/lib/api';
+import { startPending, readPending, clearPending, passCode } from '@/lib/twostep';
 import { audit, endSuperSession, setupEmails, setupKey, startSuperSession, superCount } from '@/lib/super';
 
 const ip = async () => (await headers()).get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
@@ -17,8 +18,25 @@ export async function superLoginAction(_: unknown, fd: FormData) {
   const db = await getDb();
   const [sa] = await db.select().from(schema.superAdmins).where(eq(schema.superAdmins.email, email));
   if (!sa || !sa.active || !(await checkPassword(String(fd.get('password') ?? ''), sa.passwordHash))) return { error: 'Email or password is wrong.' };
+  if (sa.twoFactor) { await startPending('super', sa.id); redirect('/super/login/verify'); }
   await startSuperSession(sa.id);
   await audit(sa, 'Logged in');
+  redirect('/super');
+}
+
+export async function superVerifyAction(_: unknown, fd: FormData) {
+  const id = await readPending('super');
+  if (!id) redirect('/super/login');
+  if (rateLimited(`2step-super:${id}:${await ip()}`, 6, 900_000)) return { error: 'Too many tries. Wait 15 minutes and try again.' };
+  const db = await getDb();
+  const [sa] = await db.select().from(schema.superAdmins).where(eq(schema.superAdmins.id, id));
+  if (!sa?.twoFactor || !sa.active) redirect('/super/login');
+  const left = passCode(sa.twoFactor, String(fd.get('code') ?? ''));
+  if (!left) return { error: 'That code did not work. Check the newest code in your app.' };
+  if (left.length !== sa.twoFactor.backup.length) await db.update(schema.superAdmins).set({ twoFactor: { ...sa.twoFactor, backup: left } }).where(eq(schema.superAdmins.id, sa.id));
+  await clearPending();
+  await startSuperSession(sa.id);
+  await audit(sa, left.length !== sa.twoFactor.backup.length ? 'Logged in with a backup code' : 'Logged in');
   redirect('/super');
 }
 

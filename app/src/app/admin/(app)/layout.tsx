@@ -92,6 +92,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <div className="flex items-center gap-3 border-t border-white/10 px-4 py-3.5">
           <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white/10 text-[13px] font-bold">{initials}</span>
           <span className="min-w-0 flex-1 leading-tight"><b className="block truncate text-[14px]">{fullName(user)}</b><span className="block truncate text-[12px] text-white/55">{user.role === 'owner' ? 'Owner' : 'Office staff'}</span></span>
+          <Link href="/admin/security" className="grid size-9 place-items-center rounded-lg text-white/60 hover:bg-white/10 hover:text-white" aria-label="Login security" title="Login security"><Icon name="lock" className="size-[18px]" /></Link>
           <form action={logoutAction}><input type="hidden" name="area" value="admin" /><button className="grid size-9 place-items-center rounded-lg text-white/60 hover:bg-white/10 hover:text-white" aria-label="Log out" title="Log out"><Icon name="logout" className="size-[18px]" /></button></form>
         </div>
       </aside>
@@ -145,6 +146,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             <div className="mx-3 mb-3 flex items-center gap-3 rounded-2xl border border-line bg-white px-4 py-3">
               <span className="grid size-11 place-items-center rounded-full bg-brand-600 text-[15px] font-semibold text-white">{(user.firstName?.[0] ?? '') + (user.lastName?.[0] ?? '')}</span>
               <span className="min-w-0 flex-1 leading-tight"><b className="block truncate">{fullName(user)}</b><span className="block truncate text-[13px] text-muted">{company.name}</span></span>
+              <Link href="/admin/security" className="btn-ghost btn-sm" aria-label="Login security"><Icon name="lock" className="size-4" /></Link>
               <form action={logoutAction}><input type="hidden" name="area" value="admin" /><button className="btn-ghost btn-sm"><Icon name="logout" className="size-4" />Log out</button></form>
             </div>
             {locations.length > 0 && !user.locationId && (
