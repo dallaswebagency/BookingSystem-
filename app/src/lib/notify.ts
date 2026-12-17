@@ -149,11 +149,20 @@ function fromHeader(name: string) {
   return name ? `"${name.replace(/["\\]/g, '')}" <${addr}>` : raw;
 }
 
+/** How mail leaves the platform: a full SMTP_URL, or just a Resend API key (RESEND_API_KEY) using Resend's SMTP server. */
+function mailTransport(): string | { host: string; port: number; secure: boolean; auth: { user: string; pass: string } } | null {
+  if (process.env.SMTP_URL) return process.env.SMTP_URL;
+  const key = process.env.RESEND_API_KEY?.trim();
+  return key ? { host: 'smtp.resend.com', port: 465, secure: true, auth: { user: 'resend', pass: key } } : null;
+}
+export const emailConfigured = () => mailTransport() !== null;
+
 async function sendEmail(to: string, subject: string, body: string, opts: { replyTo?: string; html?: string; fromName?: string } = {}): Promise<{ status: 'sent' | 'logged' | 'failed'; error?: string }> {
-  if (!process.env.SMTP_URL) return { status: 'logged' };
+  const transport = mailTransport();
+  if (!transport) return { status: 'logged' };
   try {
     const nodemailer = await import('nodemailer');
-    const t = nodemailer.createTransport(process.env.SMTP_URL);
+    const t = nodemailer.createTransport(transport);
     await t.sendMail({ from: fromHeader(opts.fromName ?? ''), to, subject, text: body, html: opts.html, replyTo: opts.replyTo });
     return { status: 'sent' };
   } catch (e) { return { status: 'failed', error: (e as Error).message }; }
