@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { companyRows, requireSuper } from '@/lib/super';
 import { platformSettings } from '@/lib/platform';
-import { PageHeader, Stat, Empty, Flash } from '@/components/ui';
+import { Stat, Empty, Flash } from '@/components/ui';
+import { Icon } from '@/components/Icon';
 import { one, type SP } from '@/lib/params';
 
 export const metadata = { title: 'Companies' };
@@ -28,7 +29,17 @@ export default async function SuperHome({ searchParams }: { searchParams: SP }) 
   return (
     <>
       <Flash msg={one(sp.msg) || undefined} error={one(sp.error) || undefined} />
-      <PageHeader title="Companies" sub="Every cleaning company on Cleaning Digital." actions={<Link href="/super/companies/new" className="btn-primary">Add company</Link>} />
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-[12px] font-bold uppercase tracking-[0.16em] text-brand-600">{sa.agencyId ? 'Your agency' : 'Cleaning Digital platform'}</p>
+          <h1 className="mt-1 text-[28px] font-extrabold leading-tight tracking-[-0.035em] lg:text-[36px]">Your platform, at a glance</h1>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-[13.5px] text-muted">{new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</span>
+          {sa.agencyId ? <Link href="/super/health" className="btn bg-ink py-2.5 text-white hover:bg-black"><Icon name="heart" className="size-4" />Usage health</Link>
+            : <Link href="/super/revenue" className="btn bg-ink py-2.5 text-white hover:bg-black"><Icon name="chart" className="size-4" />Revenue</Link>}
+        </div>
+      </div>
       <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="Companies" value={all.length} />
         <Stat label="Paying" value={all.filter((r) => r.billingStatus === 'active').length} href="/super?billing=active" />
@@ -36,7 +47,7 @@ export default async function SuperHome({ searchParams }: { searchParams: SP }) 
         <Stat label="Cleaned in 30 days" value={[...byCur].map(([c, v]) => money(v, c)).join(' + ') || money(0, 'USD')} />
       </div>
       <form className="mb-4 flex flex-wrap gap-2">
-        <input name="q" defaultValue={one(sp.q)} placeholder="Company, owner or email" className="input max-w-sm flex-1" />
+        <input name="q" defaultValue={one(sp.q)} placeholder="Company, owner or email" className="input w-full sm:w-auto sm:max-w-sm sm:flex-1" autoFocus={one(sp.focus) === 'search'} />
         <select name="status" defaultValue={status} className="input w-auto"><option value="">Any status</option><option value="active">Active</option><option value="suspended">Suspended</option></select>
         <select name="billing" defaultValue={billing} className="input w-auto"><option value="">Any billing</option><option value="trialing">Free trial</option><option value="active">Paying</option><option value="past_due">Payment failed</option><option value="expired">Trial ended</option><option value="cancelled">Cancelled</option><option value="comped">Free account</option></select>
         <button className="btn-ghost">Search</button>
