@@ -11,10 +11,19 @@ export interface Plan {
   id: string; name: string; price: number; currency: string; blurb: string; active: boolean;
   sms: boolean; ai: boolean; removeBranding: boolean; calendar: boolean;
 }
-export interface PlatformSettings { plans: Plan[]; trialDays: number; graceDays: number; trialPlan: string; supportEmail: string }
+/** A real client quote shown on the sign-up page. source says where it came from, e.g. "Trustpilot review of Dallas Web Agency". */
+export interface Review { quote: string; name: string; role: string; source?: string }
+export interface PlatformSettings { plans: Plan[]; trialDays: number; graceDays: number; trialPlan: string; supportEmail: string; reviews: Review[] }
 
 export const DEFAULT_PLATFORM: PlatformSettings = {
   trialDays: 14, graceDays: 7, trialPlan: 'pro', supportEmail: 'dv@dallaswebagency.us',
+  // Real quotes as published on cleaningdigital.ca. Replace or add booking-tool reviews in Super admin, Plans.
+  reviews: [
+    { quote: 'We relied on referrals and struggled to get leads online. Nakul helped turn our website into a source of cleaning inquiries.', name: 'Petter', role: 'Owner, Maid Green Cleaning' },
+    { quote: 'They take care of everything and consistently deliver top-quality work.', name: 'Jennifer', role: 'Client', source: 'Trustpilot review of Dallas Web Agency' },
+    { quote: 'The level of service and communication is unparalleled.', name: 'Brian Bender', role: 'Client', source: 'Trustpilot review of Dallas Web Agency' },
+    { quote: 'Nakul is very talented and helped turn my website from a dud to a stud!!!', name: 'Alanna Ireland', role: 'Client', source: 'Trustpilot review of Dallas Web Agency' },
+  ],
   plans: [
     { id: 'starter', name: 'Starter', price: 49, currency: 'USD', blurb: 'Everything you need to take bookings and run your team.', active: true, sms: false, ai: false, removeBranding: false, calendar: true },
     { id: 'pro', name: 'Pro', price: 99, currency: 'USD', blurb: 'Texting and your own branding, for growing companies.', active: true, sms: true, ai: true, removeBranding: true, calendar: true },

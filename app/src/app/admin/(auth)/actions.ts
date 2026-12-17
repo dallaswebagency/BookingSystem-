@@ -44,9 +44,24 @@ export async function verifyLoginAction(_: unknown, fd: FormData) {
   redirect('/admin');
 }
 
+const validZone = (z: string) => { if (!z) return ''; try { new Intl.DateTimeFormat('en', { timeZone: z }); return z; } catch { return ''; } };
+const CANADA = /^America\/(Toronto|Vancouver|Edmonton|Winnipeg|Halifax|Regina|St_Johns|Montreal|Moncton|Glace_Bay|Goose_Bay|Whitehorse|Dawson_Creek|Swift_Current|Iqaluit|Yellowknife|Inuvik|Cambridge_Bay|Rankin_Inlet|Thunder_Bay|Nipigon|Rainy_River|Atikokan|Creston|Fort_Nelson|Dawson|Resolute)$/;
+/** A sensible starting currency from the owner's time zone. They can change it in Settings. */
+function currencyFor(tz: string) {
+  if (!tz) return '';
+  if (CANADA.test(tz)) return 'CAD';
+  if (tz.startsWith('America/') || tz.startsWith('Pacific/Honolulu')) return 'USD';
+  if (tz === 'Europe/London' || tz === 'Europe/Belfast') return 'GBP';
+  if (tz.startsWith('Europe/')) return 'EUR';
+  if (tz.startsWith('Australia/')) return 'AUD';
+  if (tz === 'Asia/Kolkata' || tz === 'Asia/Calcutta') return 'INR';
+  return 'USD';
+}
+
 export async function signupAction(_: unknown, fd: FormData) {
   const get = (k: string) => String(fd.get(k) ?? '').trim();
-  const input = { companyName: get('companyName'), firstName: get('firstName'), lastName: get('lastName'), email: get('email'), password: String(fd.get('password') ?? ''), phone: get('phone'), timezone: get('timezone'), currency: get('currency') };
+  const tz = validZone(get('timezone'));
+  const input = { companyName: get('companyName'), firstName: get('firstName'), lastName: get('lastName'), email: get('email'), password: String(fd.get('password') ?? ''), phone: get('phone'), timezone: tz, currency: get('currency') || currencyFor(tz) };
   if (!input.companyName || !input.firstName || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(input.email)) return { error: 'Fill in your company name, your name and a valid email.' };
   if (input.password.length < 8) return { error: 'Use a password of at least 8 characters.' };
   const agency = await agencyForHost();

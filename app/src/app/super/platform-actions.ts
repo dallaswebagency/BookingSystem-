@@ -181,3 +181,15 @@ export async function saveAgencyAction(fd: FormData) {
   await audit(sa, id ? 'Updated agency' : 'Created agency', null, { name, domain });
   go('/super/agencies', id ? 'Agency saved.' : 'Agency created. Add its admins under Super admins.');
 }
+
+/** Client quotes shown on the sign-up page. One per block: quote, then name, then role, then source (optional). */
+export async function saveReviewsAction(fd: FormData) {
+  const sa = await platformOnly();
+  const p = await platformSettings();
+  const reviews = String(fd.get('reviews') ?? '').split(/\n\s*\n/).map((b) => b.split('\n').map((x) => x.trim()).filter(Boolean))
+    .filter((l) => l.length >= 2).slice(0, 12).map(([quote, name, role, source]) => ({ quote: quote.replace(/^["\u201c]|["\u201d]$/g, '').slice(0, 300), name: name.slice(0, 80), role: (role ?? '').slice(0, 80), ...(source ? { source: source.slice(0, 80) } : {}) }));
+  await savePlatformSettings({ ...p, reviews });
+  await audit(sa, `Updated sign-up page reviews (${reviews.length})`);
+  revalidatePath('/super/plans');
+  go('/super/plans', 'Reviews saved.');
+}

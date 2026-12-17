@@ -3,7 +3,7 @@ import { platformSettings } from '@/lib/platform';
 import { requireSuper } from '@/lib/super';
 import { PageHeader, Flash } from '@/components/ui';
 import { one, type SP } from '@/lib/params';
-import { savePlansAction } from '../../platform-actions';
+import { savePlansAction, saveReviewsAction } from '../../platform-actions';
 
 export const metadata = { title: 'Plans' };
 
@@ -46,6 +46,12 @@ export default async function Plans({ searchParams }: { searchParams: SP }) {
           <span className="text-[12.5px] text-muted">New plans start hidden; tick &quot;On sale&quot; after saving.</span>
         </section>
         <button className="btn-primary">Save plans</button>
+      </form>
+      <form action={saveReviewsAction} className="card mt-8 p-5">
+        <h2 className="text-[17px] font-bold">Reviews on the sign-up page</h2>
+        <p className="mb-3 text-[14px] text-muted">Real client quotes only. One review per block, with a blank line between reviews: the quote, then the name, then their role or company, then where it was posted (optional).</p>
+        <textarea name="reviews" rows={14} className="input font-mono text-[13px]" defaultValue={p.reviews.map((r) => [r.quote, r.name, r.role, r.source].filter(Boolean).join('\n')).join('\n\n')} />
+        <button className="btn-primary mt-3">Save reviews</button>
       </form>
     </>
   );
