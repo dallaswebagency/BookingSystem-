@@ -33,7 +33,7 @@ export default async function Agencies({ searchParams }: { searchParams: SP }) {
   const db = await getDb();
   const agencies = await db.select().from(schema.agencies);
   const rows = await companyRows();
-  const host = (process.env.APP_URL || 'https://cleanbook-cyan.vercel.app').replace(/^https?:\/\//, '').replace(/\/$/, '');
+  const host = (process.env.APP_URL || 'https://cleaningdigitalbooking.vercel.app').replace(/^https?:\/\//, '').replace(/\/$/, '');
   return (
     <>
       <Flash msg={one(sp.msg) || undefined} error={one(sp.error) || undefined} />
