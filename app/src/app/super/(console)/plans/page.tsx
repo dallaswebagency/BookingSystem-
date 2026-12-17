@@ -49,7 +49,7 @@ export default async function Plans({ searchParams }: { searchParams: SP }) {
       </form>
       <form action={saveReviewsAction} className="card mt-8 p-5">
         <h2 className="text-[17px] font-bold">Reviews on the sign-up page</h2>
-        <p className="mb-3 text-[14px] text-muted">Real client quotes only. One review per block, with a blank line between reviews: the quote, then the name, then their role or company, then where it was posted (optional).</p>
+        <p className="mb-3 text-[14px] text-muted">Real reviews of the booking tool only. Leave it empty to show the &quot;A day with Cleaning Digital&quot; slider instead. One review per block, with a blank line between reviews: the quote, then the name, then their role or company, then where it was posted (optional).</p>
         <textarea name="reviews" rows={14} className="input font-mono text-[13px]" defaultValue={p.reviews.map((r) => [r.quote, r.name, r.role, r.source].filter(Boolean).join('\n')).join('\n\n')} />
         <button className="btn-primary mt-3">Save reviews</button>
       </form>

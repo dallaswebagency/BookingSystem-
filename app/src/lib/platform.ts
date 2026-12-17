@@ -17,13 +17,8 @@ export interface PlatformSettings { plans: Plan[]; trialDays: number; graceDays:
 
 export const DEFAULT_PLATFORM: PlatformSettings = {
   trialDays: 14, graceDays: 7, trialPlan: 'pro', supportEmail: 'dv@dallaswebagency.us',
-  // Real quotes as published on cleaningdigital.ca. Replace or add booking-tool reviews in Super admin, Plans.
-  reviews: [
-    { quote: 'We relied on referrals and struggled to get leads online. Nakul helped turn our website into a source of cleaning inquiries.', name: 'Petter', role: 'Owner, Maid Green Cleaning' },
-    { quote: 'They take care of everything and consistently deliver top-quality work.', name: 'Jennifer', role: 'Client', source: 'Trustpilot review of Dallas Web Agency' },
-    { quote: 'The level of service and communication is unparalleled.', name: 'Brian Bender', role: 'Client', source: 'Trustpilot review of Dallas Web Agency' },
-    { quote: 'Nakul is very talented and helped turn my website from a dud to a stud!!!', name: 'Alanna Ireland', role: 'Client', source: 'Trustpilot review of Dallas Web Agency' },
-  ],
+  // Real reviews of the booking tool only, added in Super admin, Plans. Until there are some, the sign-up page shows how the tool works.
+  reviews: [],
   plans: [
     { id: 'starter', name: 'Starter', price: 49, currency: 'USD', blurb: 'Everything you need to take bookings and run your team.', active: true, sms: false, ai: false, removeBranding: false, calendar: true },
     { id: 'pro', name: 'Pro', price: 99, currency: 'USD', blurb: 'Texting and your own branding, for growing companies.', active: true, sms: true, ai: true, removeBranding: true, calendar: true },

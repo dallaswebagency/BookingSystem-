@@ -4,30 +4,57 @@ import { usePathname } from 'next/navigation';
 
 export interface PanelReview { quote: string; name: string; role: string; source?: string }
 
-/** Real client quotes, one at a time, sliding every 6 seconds. Pauses while the visitor hovers it. */
-function ReviewSlider({ reviews }: { reviews: PanelReview[] }) {
+type Slide = { kind: 'review'; r: PanelReview } | { kind: 'story'; time: string; title: string; text: string };
+
+// What a day with the tool looks like. Shown until real reviews of the booking tool are added in Super admin.
+const STORIES: Slide[] = [
+  { kind: 'story', time: '11:04 PM', title: 'New booking while you sleep', text: 'A customer picks a deep clean, sees the exact price and books. It is on your calendar by morning.' },
+  { kind: 'story', time: '7:45 AM', title: 'Job sent to your cleaner', text: 'Address, checklist and notes land on their phone. They tap to clock in when they arrive.' },
+  { kind: 'story', time: '1:20 PM', title: 'Paid after the clean', text: 'The card saved at booking is charged when the job is marked done. No chasing invoices.' },
+  { kind: 'story', time: '3:10 PM', title: 'Half-finished inquiry saved', text: 'Someone left the form at step 3. They get a friendly reminder and finish their booking.' },
+  { kind: 'story', time: 'Every 2 weeks', title: 'Repeat clients rebook themselves', text: 'Recurring plans schedule the next visit and send reminders for you.' },
+];
+
+/** One slide at a time, moving every 6 seconds. Pauses while the visitor hovers it. */
+function Slider({ reviews }: { reviews: PanelReview[] }) {
+  const slides: Slide[] = reviews.length ? reviews.map((r) => ({ kind: 'review' as const, r })) : STORIES;
   const [i, setI] = useState(0);
   const [hold, setHold] = useState(false);
   useEffect(() => {
-    if (hold || reviews.length < 2) return;
-    const t = setInterval(() => setI((n) => (n + 1) % reviews.length), 6000);
+    if (hold || slides.length < 2) return;
+    const t = setInterval(() => setI((n) => (n + 1) % slides.length), 6000);
     return () => clearInterval(t);
-  }, [hold, reviews.length]);
-  if (!reviews.length) return null;
+  }, [hold, slides.length]);
+  const isReview = slides[0]?.kind === 'review';
   return (
-    <figure className="relative w-full overflow-hidden rounded-2xl bg-white/10 p-5 text-left ring-1 ring-white/20 backdrop-blur" onMouseEnter={() => setHold(true)} onMouseLeave={() => setHold(false)} aria-roledescription="carousel" aria-label="What clients say">
-      <div className="mb-2 flex items-center gap-1 text-[#ffd166]" aria-label="5 stars">{Array.from({ length: 5 }, (_, k) => <svg key={k} viewBox="0 0 24 24" className="size-4" fill="currentColor" aria-hidden><path d="M12 3.5l2.6 5.5 6 .7-4.5 4.1 1.2 5.9L12 16.8 6.7 19.7l1.2-5.9L3.4 9.7l6-.7z" /></svg>)}</div>
+    <figure className="relative w-full overflow-hidden rounded-2xl bg-white/10 p-5 text-left ring-1 ring-white/20 backdrop-blur" onMouseEnter={() => setHold(true)} onMouseLeave={() => setHold(false)} aria-roledescription="carousel" aria-label={isReview ? 'What clients say' : 'How it works'}>
+      {isReview
+        ? <div className="mb-2 flex items-center gap-1 text-[#ffd166]" aria-label="5 stars">{Array.from({ length: 5 }, (_, k) => <svg key={k} viewBox="0 0 24 24" className="size-4" fill="currentColor" aria-hidden><path d="M12 3.5l2.6 5.5 6 .7-4.5 4.1 1.2 5.9L12 16.8 6.7 19.7l1.2-5.9L3.4 9.7l6-.7z" /></svg>)}</div>
+        : <p className="mb-2 text-[11.5px] font-bold uppercase tracking-[0.16em] text-white/60">A day with Cleaning Digital</p>}
       <div className="grid">
-        {reviews.map((r, k) => (
+        {slides.map((s, k) => (
           <div key={k} aria-hidden={k !== i} className={`col-start-1 row-start-1 transition-all duration-700 ${k === i ? 'translate-x-0 opacity-100' : k < i ? '-translate-x-6 opacity-0' : 'translate-x-6 opacity-0'}`}>
-            <blockquote className="text-[16px] font-medium leading-snug">&ldquo;{r.quote}&rdquo;</blockquote>
-            <figcaption className="mt-3 text-[13px] text-white/75"><b className="text-white">{r.name}</b>{r.role ? `, ${r.role}` : ''}{r.source && <span className="block text-[11.5px] text-white/55">{r.source}</span>}</figcaption>
+            {s.kind === 'review' ? <>
+              <blockquote className="text-[16px] font-medium leading-snug">&ldquo;{s.r.quote}&rdquo;</blockquote>
+              <figcaption className="mt-3 text-[13px] text-white/75"><b className="text-white">{s.r.name}</b>{s.r.role ? `, ${s.r.role}` : ''}{s.r.source && <span className="block text-[11.5px] text-white/55">{s.r.source}</span>}</figcaption>
+            </> : (
+              <div className="flex gap-3.5">
+                <span className="mt-0.5 grid size-10 shrink-0 place-items-center rounded-xl bg-white text-[color:var(--color-brand-600)] shadow-sm">
+                  <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0" /></svg>
+                </span>
+                <div className="min-w-0">
+                  <span className="text-[12px] font-semibold text-white/60">{s.time}</span>
+                  <b className="block text-[16.5px] leading-snug">{s.title}</b>
+                  <p className="mt-1 text-[14px] leading-snug text-white/80">{s.text}</p>
+                </div>
+              </div>
+            )}
           </div>
         ))}
       </div>
-      {reviews.length > 1 && (
-        <div className="mt-4 flex gap-1.5">{reviews.map((_, k) => (
-          <button key={k} type="button" onClick={() => setI(k)} aria-label={`Show review ${k + 1}`} className={`h-1.5 rounded-full transition-all ${k === i ? 'w-6 bg-white' : 'w-1.5 bg-white/40 hover:bg-white/70'}`} />
+      {slides.length > 1 && (
+        <div className="mt-4 flex gap-1.5">{slides.map((_, k) => (
+          <button key={k} type="button" onClick={() => setI(k)} aria-label={`Show slide ${k + 1}`} className={`h-1.5 rounded-full transition-all ${k === i ? 'w-6 bg-white' : 'w-1.5 bg-white/40 hover:bg-white/70'}`} />
         ))}</div>
       )}
     </figure>
@@ -52,7 +79,7 @@ export function AuthPanel({ trialDays, fromPrice, reviews, showAbout }: { trialD
     ];
     return (
       <div className="my-6 hidden w-full max-w-md space-y-7 text-left lg:block">
-        <ReviewSlider reviews={reviews} />
+        <Slider reviews={reviews} />
         <div>
           <h2 className="text-[34px] font-extrabold leading-[1.08] tracking-[-0.03em]">Run bookings and inquiries<br /><span className="text-[#ffc2cb]">without the chaos.</span></h2>
           <ul className="mt-5 space-y-3.5">
