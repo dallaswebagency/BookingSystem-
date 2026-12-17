@@ -64,6 +64,13 @@
       "when": 1797700000000,
       "tag": "0008_online_payments_switch",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797800000000,
+      "tag": "0009_move_brand_urls",
+      "breakpoints": true
     }
   ]
 }
