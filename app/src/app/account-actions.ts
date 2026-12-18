@@ -7,6 +7,7 @@ import { companyByKey } from '@/lib/company';
 import { notify } from '@/lib/notify';
 import { logActivity } from '@/lib/log';
 import type { Role } from '@/db/schema';
+import { setChoiceIds, readChoiceIds, clearChoiceIds } from '@/lib/portal-choice';
 
 // Log in, set a password from an invite link, and reset a forgotten password, for the customer portal (portal),
 // the provider app (pro) and staff (admin).
@@ -24,11 +25,44 @@ export async function areaLoginAction(_: unknown, fd: FormData) {
   for (const u of users) {
     if (u.active && !u.blocked && (await checkPassword(password, u.passwordHash))) {
       await startSession(area, u.id);
-      redirect(String(fd.get('next') || '') || home(area, key));
+      const next = String(fd.get('next') || '');
+      // Same email and same password at other companies: offer a "Choose a company" step. Never for agency-sold companies.
+      if (area === 'portal' && company && !company.agencyId && !next && (await offerCompanyChoice(u.id, email, password))) redirect(`/portal/${key}/choose`);
+      redirect(next || home(area, key));
     }
   }
   const noPw = users.some((u) => !u.passwordHash);
   return { error: noPw ? 'You have not set a password yet. Use "Forgot password" and we will email you a link.' : 'Email or password is wrong.' };
+}
+
+/** Finds the customer's other accounts (same email, same password, companies not sold through an agency) and remembers them
+ *  for 10 minutes in a signed cookie. Returns true when there is at least one other company to choose. */
+async function offerCompanyChoice(currentUserId: number, email: string, password: string) {
+  const db = await getDb();
+  const rows = await db.select({ u: schema.users, agencyId: schema.companies.agencyId }).from(schema.users)
+    .innerJoin(schema.companies, eq(schema.companies.id, schema.users.companyId))
+    .where(and(eq(schema.users.email, email), eq(schema.users.role, 'customer')));
+  const ids: number[] = [];
+  for (const r of rows) {
+    if (r.u.id === currentUserId || r.agencyId || !r.u.active || r.u.blocked) continue;
+    if (await checkPassword(password, r.u.passwordHash)) ids.push(r.u.id);
+  }
+  if (!ids.length) return false;
+  await setChoiceIds([currentUserId, ...ids]);
+  return true;
+}
+
+export async function chooseCompanyAction(fd: FormData) {
+  const id = Number(fd.get('user'));
+  const ids = await readChoiceIds();
+  await clearChoiceIds();
+  if (!ids.includes(id)) redirect(`/portal/${String(fd.get('key') ?? '')}/login`);
+  const db = await getDb();
+  const [row] = await db.select({ u: schema.users, key: schema.companies.key, agencyId: schema.companies.agencyId }).from(schema.users)
+    .innerJoin(schema.companies, eq(schema.companies.id, schema.users.companyId)).where(eq(schema.users.id, id));
+  if (!row || row.agencyId || !row.u.active || row.u.blocked || row.u.role !== 'customer') redirect(`/portal/${String(fd.get('key') ?? '')}/login`);
+  await startSession('portal', row.u.id);
+  redirect(`/portal/${row.key}`);
 }
 
 export async function setPasswordAction(_: unknown, fd: FormData) {
